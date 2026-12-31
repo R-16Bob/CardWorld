@@ -1,0 +1,1840 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>骰卡物语 · 卡牌构筑 × 骰子检定 RPG</title>
+<style>
+:root{
+  --ink:#3a2e4d; --ink-soft:#6f6184; --line:#e7daf5; --card:#ffffff;
+  --pink:#ff7eb6; --violet:#8b6cf6; --mint:#2fc4a0; --amber:#ffb347;
+  --sky:#59b6ff; --red:#ff5f7a; --gold:#f2a900;
+  --shadow:0 8px 20px rgba(110,80,160,.14);
+  --radius:16px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:"Microsoft YaHei","PingFang SC","Hiragino Sans GB","Noto Sans SC",system-ui,sans-serif;
+  color:var(--ink); min-height:100vh; line-height:1.5;
+  background:
+    radial-gradient(circle at 10% 15%, rgba(255,126,182,.20), transparent 30%),
+    radial-gradient(circle at 90% 10%, rgba(89,182,255,.20), transparent 28%),
+    radial-gradient(circle at 75% 88%, rgba(255,179,71,.18), transparent 32%),
+    linear-gradient(160deg,#fdf4ff 0%,#eef7ff 52%,#fff9ee 100%);
+  background-attachment:fixed;
+}
+button{font-family:inherit;cursor:pointer}
+h1,h2,h3,h4{line-height:1.25}
+small{font-size:12px}
+
+/* ---------- 通用按钮 ---------- */
+.btn{
+  border:2px solid var(--line); background:#fff; color:var(--ink);
+  padding:8px 16px; border-radius:999px; font-size:14px; font-weight:700;
+  box-shadow:0 3px 0 rgba(110,80,160,.12); transition:transform .12s, box-shadow .12s, filter .12s;
+}
+.btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 6px 14px rgba(110,80,160,.18)}
+.btn:active:not(:disabled){transform:translateY(1px);box-shadow:0 1px 0 rgba(110,80,160,.12)}
+.btn:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.4)}
+.btn.primary{border-color:transparent;color:#fff;background:linear-gradient(135deg,var(--pink),var(--violet))}
+.btn.big{padding:14px 34px;font-size:18px}
+.btn.small{padding:5px 12px;font-size:13px}
+.btn.tiny{padding:3px 9px;font-size:12px}
+.btn.ghost{background:rgba(255,255,255,.6)}
+
+/* ---------- 标题页 ---------- */
+.title-screen{min-height:100vh;display:grid;place-items:center;padding:24px}
+.title-card{
+  width:min(680px,100%);background:rgba(255,255,255,.82);backdrop-filter:blur(8px);
+  border:2px solid #fff;border-radius:28px;padding:40px 32px;text-align:center;box-shadow:var(--shadow);
+  position:relative;overflow:hidden;
+}
+.title-card::before{content:"";position:absolute;inset:-40% -10% auto -10%;height:220px;
+  background:radial-gradient(circle at 30% 40%,rgba(255,126,182,.25),transparent 60%),
+             radial-gradient(circle at 75% 30%,rgba(89,182,255,.25),transparent 60%);}
+.logo{font-size:64px;position:relative;animation:float 3s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-8px) rotate(4deg)}}
+.title-card h1{font-size:52px;letter-spacing:6px;position:relative;
+  background:linear-gradient(135deg,var(--pink),var(--violet) 60%,var(--sky));
+  -webkit-background-clip:text;background-clip:text;color:transparent;}
+.title-card .sub{color:var(--ink-soft);font-weight:700;margin-top:4px;position:relative}
+.title-card .lore{margin:18px 0;color:var(--ink-soft);position:relative}
+.hero-preview{display:inline-block;padding:8px 18px;border-radius:999px;background:#fff;border:2px dashed var(--pink);
+  font-weight:700;position:relative;margin-bottom:22px}
+.actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;position:relative}
+
+/* ---------- 顶栏 ---------- */
+.topbar{
+  display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+  padding:10px 18px;background:rgba(255,255,255,.85);backdrop-filter:blur(8px);
+  border-bottom:2px solid #fff;box-shadow:0 4px 14px rgba(110,80,160,.08);position:sticky;top:0;z-index:20;
+}
+.hero{display:flex;align-items:center;gap:10px}
+.avatar{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:26px;
+  background:linear-gradient(135deg,#ffe3f1,#e4f1ff);border:2px solid #fff;box-shadow:0 3px 8px rgba(110,80,160,.18)}
+.avatar.big{width:74px;height:74px;font-size:42px}
+.hero-name{font-weight:800}
+.hero-name .sub{font-size:12px;color:var(--ink-soft);font-weight:600;margin-left:6px}
+.hpbar{position:relative;width:200px;height:20px;border-radius:999px;background:#f1e9fb;overflow:hidden;border:2px solid #fff;box-shadow:inset 0 1px 3px rgba(0,0,0,.08)}
+.hpbar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#ff8fb8,#ff5f7a);border-radius:999px;transition:width .4s}
+.hpbar span{position:absolute;inset:0;display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.hpbar.enemy i{background:linear-gradient(90deg,#8fd3ff,#59b6ff)}
+.attr-chip{display:inline-flex;align-items:center;gap:3px;padding:3px 9px;border-radius:999px;background:#fff;
+  border:1.5px solid var(--line);font-size:12px;font-weight:700}
+.attr-chip b{color:var(--violet)}
+.res{display:flex;gap:8px;align-items:center;margin-left:auto;flex-wrap:wrap}
+.pill{padding:4px 12px;border-radius:999px;background:#fff;border:1.5px solid var(--line);font-size:13px;font-weight:700}
+.pill.passive{border-color:var(--amber);background:#fff8ec}
+.pill.passive.cd{opacity:.6;filter:grayscale(.5)}
+
+/* ---------- 布局 ---------- */
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px;padding:16px;max-width:1360px;margin:0 auto;align-items:start}
+@media (max-width:1024px){.layout{grid-template-columns:1fr}}
+.stage{min-width:0}
+.panel{background:rgba(255,255,255,.86);border:2px solid #fff;border-radius:var(--radius);padding:18px;box-shadow:var(--shadow);margin-bottom:16px}
+.panel-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.p-icon{font-size:38px}
+.p-sub{color:var(--ink-soft);font-size:13px;font-weight:700}
+.story{background:#fff;border-radius:12px;padding:12px 14px;border:1.5px dashed var(--line);margin-bottom:14px}
+
+/* ---------- 战报 ---------- */
+.log{background:rgba(255,255,255,.82);border:2px solid #fff;border-radius:var(--radius);padding:12px;box-shadow:var(--shadow);position:sticky;top:78px}
+.log h4{font-size:14px;margin-bottom:8px;color:var(--ink-soft)}
+.log-list{max-height:60vh;overflow:auto;display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+.log-item{padding:5px 8px;border-radius:8px;background:#fff;border-left:4px solid var(--line)}
+.log-item.good{border-left-color:var(--mint);background:#f2fdf9}
+.log-item.bad{border-left-color:var(--red);background:#fff4f6}
+.log-item.warn{border-left-color:var(--amber);background:#fffaf0}
+.log-item.sys{border-left-color:var(--violet);background:#f7f4ff;font-weight:700}
+
+/* ---------- 卡牌 ---------- */
+.hand{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;padding:14px 4px 4px}
+.hand-title{font-size:13px;font-weight:700;color:var(--ink-soft);text-align:center;margin-top:10px}
+.card{
+  width:140px;min-height:196px;background:var(--card);border-radius:14px;border:2px solid var(--line);
+  padding:8px 9px 9px;display:flex;flex-direction:column;gap:3px;position:relative;cursor:pointer;
+  box-shadow:var(--shadow);transition:transform .15s, box-shadow .15s, border-color .15s;user-select:none;
+}
+.card:hover{transform:translateY(-4px)}
+.card.type-equip{border-top:6px solid var(--sky)}
+.card.type-consumable{border-top:6px solid var(--mint)}
+.card.type-skill{border-top:6px solid var(--pink)}
+.card.type-basic{border-top:6px solid #b9b3c7}
+.card.selected{border-color:var(--pink);transform:translateY(-10px);box-shadow:0 12px 26px rgba(255,126,182,.38)}
+.card.selected::after{content:"✔";position:absolute;top:-11px;right:-11px;width:26px;height:26px;border-radius:50%;
+  background:var(--pink);color:#fff;display:grid;place-items:center;font-size:14px;font-weight:800;box-shadow:0 3px 8px rgba(255,126,182,.5)}
+.card.disabled{filter:grayscale(.75);opacity:.5;cursor:not-allowed}
+.card.disabled:hover{transform:none}
+.card.small{width:120px;min-height:170px;font-size:12px}
+.card-top{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.tag{font-size:11px;font-weight:800;padding:1px 7px;border-radius:999px;background:var(--ink);color:#fff}
+.type-equip .tag{background:var(--sky)}
+.type-consumable .tag{background:var(--mint)}
+.type-skill .tag{background:var(--pink)}
+.type-basic .tag{background:#8d86a3}
+.ktag{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:#f4eefb;color:var(--ink-soft)}
+.attr{margin-left:auto;font-size:11px;font-weight:800;color:var(--violet)}
+.card-art{font-size:34px;text-align:center;line-height:1.2;margin:2px 0}
+.card-name{font-weight:800;font-size:14px;text-align:center}
+.card-formula{text-align:center;font-weight:800;font-size:15px;color:var(--violet);
+  background:#f7f3ff;border-radius:8px;padding:2px 6px;font-family:"Consolas","Menlo",monospace}
+.card-desc{font-size:11.5px;color:var(--ink-soft);flex:1}
+.card-foot{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800}
+.uses{color:var(--ink-soft)}
+.uses.cooling{color:var(--red)}
+.price{color:var(--gold)}
+
+/* ---------- 战斗 ---------- */
+.battle-top{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:start;margin-bottom:12px}
+@media (max-width:820px){.battle-top{grid-template-columns:1fr}}
+.vs{display:grid;place-items:center;font-weight:900;font-size:22px;color:var(--pink);padding-top:24px}
+.vs small{display:block;font-size:12px;color:var(--ink-soft);font-weight:700}
+.unit{background:rgba(255,255,255,.88);border:2px solid #fff;border-radius:var(--radius);padding:12px;box-shadow:var(--shadow)}
+.unit-head{display:flex;gap:12px;align-items:center;margin-bottom:8px}
+.u-name{font-weight:800;font-size:17px}
+.u-sub{font-size:12px;color:var(--ink-soft)}
+.tier{font-size:11px;padding:1px 8px;border-radius:999px;background:var(--ink);color:#fff;vertical-align:middle}
+.tier.elite{background:var(--amber)}
+.tier.boss{background:var(--red)}
+.unit .hpbar{width:100%;height:22px}
+.u-stats{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12.5px;font-weight:700}
+.stat{background:#fff;border:1.5px solid var(--line);border-radius:999px;padding:2px 10px}
+.stat b{color:var(--violet)}
+.statuses{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{font-size:12px;font-weight:800;padding:2px 10px;border-radius:999px;background:#fff;border:1.5px solid var(--line)}
+.chip.good{border-color:var(--mint);background:#f2fdf9;color:#12856a}
+.chip.bad{border-color:var(--red);background:#fff4f6;color:#c2324d}
+.chip.warn{border-color:var(--amber);background:#fffaf0;color:#a86800}
+
+.intents{margin-top:10px;border-top:1.5px dashed var(--line);padding-top:8px}
+.intents-title{font-size:12px;font-weight:800;color:var(--ink-soft);margin-bottom:6px}
+.intent-row{display:flex;gap:8px;flex-wrap:wrap}
+.pile{font-size:11.5px;color:var(--ink-soft);margin-top:6px}
+.bcard{width:132px;background:#fff;border:2px solid var(--line);border-radius:12px;padding:6px 8px;font-size:12px;box-shadow:0 3px 8px rgba(110,80,160,.1)}
+.bcard.b-attack{border-left:6px solid var(--red)}
+.bcard.b-charge{border-left:6px solid var(--amber)}
+.bcard.b-debuff{border-left:6px solid var(--violet)}
+.bcard.b-charm{border-left:6px solid var(--pink)}
+.bcard.now{border-color:var(--red);box-shadow:0 0 0 3px rgba(255,95,122,.18)}
+.bcard.reveal{animation:flip .5s ease-out}
+@keyframes flip{0%{transform:rotateY(90deg) scale(.9);opacity:.2}100%{transform:none;opacity:1}}
+.b-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:2px}
+.b-role{font-size:10.5px;font-weight:800;color:var(--ink-soft)}
+.bcard.now .b-role{color:var(--red)}
+.b-name{font-weight:800;font-size:13px}
+.b-formula{font-family:"Consolas","Menlo",monospace;font-weight:800;color:var(--violet)}
+.b-desc{font-size:11px;color:var(--ink-soft)}
+
+/* ---------- 检定面板 ---------- */
+.check-panel{background:#fff;border:2px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin:10px 0}
+.check-title{font-weight:800;font-size:14px;margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.check-title .limit{font-size:12px;color:var(--ink-soft);font-weight:700;margin-left:auto}
+.formula{display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:40px}
+.fchip{display:inline-flex;flex-direction:column;align-items:center;padding:3px 10px;border-radius:10px;background:#f7f3ff;border:1.5px solid var(--line);font-weight:800;font-size:14px}
+.fchip small{font-size:10.5px;color:var(--ink-soft);font-weight:700}
+.fchip.die{background:#eef7ff;border-color:#cfe6ff}
+.fchip.attr{background:#fff4f9;border-color:#ffd3e6}
+.fchip.mod{background:#f2fdf9;border-color:#c9f0e3}
+.plus{color:var(--ink-soft);font-weight:800}
+.formula-stats{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-soft);margin-top:6px;font-weight:700}
+.formula-stats b{color:var(--violet);font-size:14px}
+.hint{font-size:12.5px;color:var(--ink-soft);padding:6px 2px}
+.tray{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;align-items:flex-end;min-height:92px;padding:12px 6px;margin:8px 0;
+  background:linear-gradient(180deg,#fbf7ff,#f3f9ff);border-radius:12px;border:1.5px dashed var(--line)}
+.tray.empty{color:var(--ink-soft);font-size:13px;align-items:center}
+.die-wrap{display:flex;flex-direction:column;align-items:center;gap:3px}
+.die-label{font-size:10.5px;color:var(--ink-soft);font-weight:700;max-width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.die{width:52px;height:52px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:900;font-size:22px;
+  box-shadow:inset 0 -4px 0 rgba(0,0,0,.16),0 4px 10px rgba(0,0,0,.12);font-family:"Consolas","Menlo",monospace}
+.die.s2{background:linear-gradient(135deg,#ffb347,#ff8f6b)}
+.die.s3{background:linear-gradient(135deg,#59b6ff,#6c8cff)}
+.die.s4{background:linear-gradient(135deg,#2fc4a0,#3aa6c9)}
+.die.s6{background:linear-gradient(135deg,#8b6cf6,#b06cf6)}
+.die.s8{background:linear-gradient(135deg,#ff7eb6,#ff5f7a)}
+.die.s10,.die.s12,.die.s20{background:linear-gradient(135deg,#f2a900,#ff7a59)}
+.die .face{display:block;line-height:1}
+.die.rolling{animation:shake .16s infinite}
+.die.landed{animation:pop .32s ease-out}
+.die.crit{outline:3px solid #ffd24d;box-shadow:0 0 18px #ffd24d, inset 0 -4px 0 rgba(0,0,0,.16)}
+@keyframes shake{0%{transform:rotate(-10deg) translateY(-3px)}50%{transform:rotate(10deg) translateY(3px)}100%{transform:rotate(-10deg) translateY(-3px)}}
+@keyframes pop{0%{transform:scale(1.45)}60%{transform:scale(.92)}100%{transform:scale(1)}}
+.result{margin-top:6px}
+.dres-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:6px}
+.dres{font-size:12.5px;padding:2px 9px;border-radius:999px;background:#f4eefb;font-weight:700}
+.dres b{color:var(--violet);font-size:14px}
+.dres.crit{background:#fff7d6;outline:2px solid #ffd24d}
+.sum{text-align:center;font-weight:800;font-size:15px}
+.sum .big{font-size:22px;color:var(--violet)}
+.sum .vs{color:var(--ink-soft);margin-left:6px}
+.dcbar{position:relative;height:14px;border-radius:999px;background:#f1e9fb;margin:18px 0 10px}
+.dcbar .fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px;transition:width .5s}
+.dcbar .fill.ok{background:linear-gradient(90deg,#7fe3c8,#2fc4a0)}
+.dcbar .fill.ng{background:linear-gradient(90deg,#ffb3c2,#ff5f7a)}
+.dcbar .mark{position:absolute;top:-6px;bottom:-6px;width:3px;background:var(--ink);border-radius:2px}
+.dcbar .mark span{position:absolute;top:-18px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:800;white-space:nowrap}
+.verdict{text-align:center;font-weight:900;font-size:18px;padding:8px;border-radius:12px;animation:pop .35s ease-out}
+.verdict.success{background:#eafaf4;color:#12856a}
+.verdict.fail{background:#fff1f4;color:#c2324d}
+.verdict.crit{outline:3px solid #ffd24d}
+.verdict small{display:block;font-weight:700;font-size:13px}
+
+/* ---------- 地图 ---------- */
+.map-wrap{background:rgba(255,255,255,.82);border:2px solid #fff;border-radius:var(--radius);padding:14px;box-shadow:var(--shadow);overflow:auto}
+.map{position:relative;margin:0 auto}
+.map svg{position:absolute;inset:0}
+.map line{stroke:#d9c9ee;stroke-width:3;stroke-dasharray:6 6}
+.map line.active{stroke:var(--pink);stroke-width:4;stroke-dasharray:none}
+.map line.walked{stroke:#b9a6d6;stroke-dasharray:none}
+.mapnode{position:absolute;transform:translate(-50%,-50%);width:58px;height:58px;border-radius:50%;border:3px solid #fff;
+  background:#fff;box-shadow:0 4px 10px rgba(110,80,160,.2);display:grid;place-items:center;font-size:24px;transition:transform .15s}
+.mapnode .ni{line-height:1}
+.mapnode .nt{position:absolute;bottom:-18px;font-size:11px;font-weight:800;color:var(--ink-soft);white-space:nowrap}
+.mapnode:disabled{opacity:.45;cursor:default}
+.mapnode.done{background:#efe8f8;opacity:.7}
+.mapnode.current{background:linear-gradient(135deg,#ffe3f1,#e4f1ff);border-color:var(--violet);opacity:1}
+.mapnode.available{opacity:1;animation:pulse 1.2s infinite;border-color:var(--pink)}
+.mapnode.available:hover{transform:translate(-50%,-56%) scale(1.08)}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,126,182,.55)}50%{box-shadow:0 0 0 10px rgba(255,126,182,0)}}
+.t-elite{background:#fff6e6}
+.t-boss{background:#ffe9ee}
+.t-shop{background:#fffbe6}
+.t-camp{background:#eafaf4}
+.t-event{background:#f2f0ff}
+.map-legend{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:26px;font-size:12.5px;font-weight:700;color:var(--ink-soft)}
+.map-legend span{background:#fff;border:1.5px solid var(--line);border-radius:999px;padding:2px 10px}
+
+/* ---------- 商店 / 奖励 / 营地 / 结局 ---------- */
+.shop-items{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;margin:12px 0}
+.shop-item{display:flex;flex-direction:column;align-items:center;gap:8px}
+.mini-row{display:flex;flex-direction:column;align-items:center;gap:6px}
+.outcome{background:#fff;border:2px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+.outcome ul{list-style:none;margin:8px 0;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.outcome li{background:#f7f3ff;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:700}
+.reward-gold{font-size:20px;font-weight:900;color:var(--gold);text-align:center;margin:6px 0}
+.camp-options{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+@media (max-width:640px){.camp-options{grid-template-columns:1fr}}
+.camp-opt{background:#fff;border:2px solid var(--line);border-radius:14px;padding:16px;text-align:center;cursor:pointer;transition:transform .15s,border-color .15s}
+.camp-opt:hover:not(.disabled){transform:translateY(-4px);border-color:var(--pink)}
+.camp-opt.disabled{opacity:.5;pointer-events:none}
+.camp-opt .ci{font-size:40px}
+.camp-opt h3{font-size:16px;margin:4px 0}
+.camp-opt p{font-size:13px;color:var(--ink-soft)}
+.ending{text-align:center;padding:34px 20px}
+.ending .big-emoji{font-size:72px}
+.ending.win h2{color:var(--violet)}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:18px 0}
+.stat-box{background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:8px}
+.stat-box b{display:block;font-size:20px;color:var(--violet)}
+.stat-box span{font-size:12px;color:var(--ink-soft);font-weight:700}
+
+/* ---------- 弹窗 / 提示 ---------- */
+.modal-mask{position:fixed;inset:0;background:rgba(58,46,77,.45);backdrop-filter:blur(3px);display:grid;place-items:center;padding:16px;z-index:60}
+.modal{width:min(860px,100%);max-height:92vh;overflow:auto;background:#fff;border-radius:20px;padding:20px;box-shadow:0 20px 50px rgba(58,46,77,.35);border:2px solid var(--line)}
+.modal h3{font-size:18px;margin-bottom:6px}
+.modal-desc{font-size:13.5px;color:var(--ink-soft);margin-bottom:8px}
+.rules h3{margin-top:12px}
+.rules ul{margin-left:20px;font-size:13.5px}
+.rules li{margin:3px 0}
+.rules code{background:#f7f3ff;padding:1px 6px;border-radius:6px;color:var(--violet);font-weight:700}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 20px;
+  border-radius:999px;font-size:14px;font-weight:700;box-shadow:0 8px 20px rgba(0,0,0,.25);z-index:80;animation:pop .25s ease-out}
+.newcard{display:flex;justify-content:center;margin:10px 0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+/* ================================================================
+ * 《骰卡物语》 —— 单文件网页游戏（无后端、无外部依赖）
+ *
+ * 代码结构（想扩展种族 / 敌人 / 事件 / 卡牌，只需改第 2 节数据表）：
+ *   1. 工具函数
+ *   2. 数据定义：属性 / 卡牌 / 被动 / 种族 / 敌人 / 事件 / 节点 / 掉落与商店
+ *   3. 骰子引擎：公式解析、分布卷积（命中率/期望）、逐颗掷骰动画
+ *   4. 检定引擎：对抗检定（vs DC）与幅度检定（无 DC）、大成功
+ *   5. 游戏状态与卡组操作
+ *   6. 地图生成（分支随机）
+ *   7. 战斗系统（玩家回合 / 敌人行为牌堆 / 敌人回合）
+ *   8. 节点系统（事件 / 商店 / 营地 / 战利品 / 牌组替换）
+ *   9. UI 渲染
+ *  10. 主流程与事件绑定
+ * ================================================================ */
+
+/* ============ 1. 工具函数 ============ */
+const $ = (sel, root = document) => root.querySelector(sel);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));   // 骰子随机源
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function weightedPick(pairs) {                 // pairs: [[值, 权重], ...]
+  const total = pairs.reduce((s, p) => s + p[1], 0);
+  let r = Math.random() * total;
+  for (const [v, w] of pairs) { if ((r -= w) < 0) return v; }
+  return pairs[pairs.length - 1][0];
+}
+
+/* ============ 2. 数据定义 ============ */
+
+/* 六属性 */
+const ATTRS = {
+  str: { name: '力量', icon: '💪' },
+  dex: { name: '敏捷', icon: '🐾' },
+  con: { name: '体质', icon: '🛡️' },
+  int: { name: '智力', icon: '📘' },
+  wis: { name: '感知', icon: '👁️' },
+  cha: { name: '魅力', icon: '💗' },
+};
+const ATTR_ORDER = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+
+const TYPE_LABEL = { equip: '装备', consumable: '消耗品', skill: '技能', basic: '基础动作' };
+const KIND_LABEL = { attack: '攻击', heal: '治疗', mod: '修正', passive: '被动' };
+const MAX_DECK = 10;          // 牌组容量上限
+
+/* 卡牌库
+ * type : equip 永久装备 | consumable 消耗品（有使用次数）| skill 技能卡（冷却，永不消失）
+ * kind : attack 攻击/技能骰 | heal 治疗（幅度检定）| mod 修正卡（只加检定，不加伤害）
+ * dice : 提供的骰子公式（如 '2d4'）；bonus : 固定加值
+ * uses : 消耗品使用次数；cd : 技能冷却回合数
+ * special : 命中后的额外效果（expose 破绽 / charm 魅惑）
+ */
+const CARD_DB = {
+  /* —— 猫娘初始卡 —— */
+  claw_boots:  { name: '豹爪靴',   type: 'equip',      kind: 'attack', attr: 'dex', dice: '1d4', icon: '🥾', price: 45, desc: '敏捷检定 1d4。永久装备。' },
+  knife:       { name: '小刀',     type: 'equip',      kind: 'attack', attr: 'dex', dice: '1d2', icon: '🔪', price: 25, desc: '敏捷检定 1d2。面数小，满点（大成功）概率高。' },
+  lucky_charm: { name: '幸运符',   type: 'consumable', kind: 'mod',    bonus: 1, uses: 3, icon: '🍀', price: 20, desc: '检定 +1（只加检定，不加伤害）。' },
+  potion:      { name: '药水',     type: 'consumable', kind: 'heal',   dice: '1d2', bonus: 1, uses: 2, icon: '🧪', price: 22, desc: '回复 1+1d2 生命（幅度检定）。' },
+  dart:        { name: '飞镖',     type: 'consumable', kind: 'attack', attr: 'dex', dice: '1d6', uses: 5, icon: '🎯', price: 30, desc: '敏捷检定 1d6。' },
+  claw_combo:  { name: '猫爪连击', type: 'skill',      kind: 'attack', attr: 'dex', dice: '2d4', cd: 3, icon: '🐾', price: 70, desc: '敏捷检定 2d4。冷却 3 回合，永不消失。' },
+
+  /* —— 战利品（缴获的敌人行为卡） —— */
+  bounce_strike: { name: '弹跳撞击',   type: 'skill',      kind: 'attack', attr: 'str', dice: '1d4', bonus: 1, cd: 2, icon: '🟢', price: 45, desc: '力量检定 1d4+1。冷却 2 回合。' },
+  slime_gel:     { name: '史莱姆凝胶', type: 'consumable', kind: 'mod',    bonus: 2, uses: 2, icon: '🧴', price: 25, desc: '检定 +2（只加检定）。' },
+  wolf_bite:     { name: '狼牙撕咬',   type: 'skill',      kind: 'attack', attr: 'dex', dice: '1d6', bonus: 1, cd: 2, icon: '🦷', price: 55, desc: '敏捷检定 1d6+1。冷却 2 回合。' },
+  wolf_howl:     { name: '狼之咆哮',   type: 'skill',      kind: 'attack', attr: 'str', dice: '1d4', cd: 3, icon: '🐺', price: 50, special: 'expose', desc: '力量检定 1d4。命中后敌人防御 DC -2（2 回合）。' },
+  venom_fang:    { name: '毒牙',       type: 'skill',      kind: 'attack', attr: 'dex', dice: '1d6', bonus: 2, cd: 2, icon: '🕷️', price: 60, desc: '敏捷检定 1d6+2。冷却 2 回合。' },
+  charm_eye:     { name: '魅惑之瞳',   type: 'skill',      kind: 'attack', attr: 'cha', dice: '1d4', cd: 4, icon: '💗', price: 75, special: 'charm', desc: '魅力检定 1d4。命中则敌人下回合无法行动。冷却 4 回合。' },
+  spider_silk:   { name: '蛛丝',       type: 'consumable', kind: 'mod',    bonus: 2, uses: 3, icon: '🕸️', price: 28, desc: '检定 +2（只加检定）。' },
+  dragon_breath: { name: '龙息',       type: 'skill',      kind: 'attack', attr: 'int', dice: '2d6', bonus: 2, cd: 4, icon: '🔥', price: 90, desc: '智力检定 2d6+2。冷却 4 回合。' },
+
+  /* —— 商店 / 通用掉落 —— */
+  iron_claw:   { name: '铁爪手套', type: 'equip',      kind: 'attack', attr: 'str', dice: '1d4', icon: '🧤', price: 40, desc: '力量检定 1d4。永久装备。' },
+  long_sword:  { name: '长剑',     type: 'equip',      kind: 'attack', attr: 'str', dice: '1d6', icon: '⚔️', price: 55, desc: '力量检定 1d6。永久装备。' },
+  whetstone:   { name: '磨刀石',   type: 'consumable', kind: 'mod',    bonus: 2, uses: 3, icon: '🪨', price: 26, desc: '检定 +2（只加检定）。' },
+  catnip_tea:  { name: '猫薄荷茶', type: 'consumable', kind: 'heal',   dice: '1d3', bonus: 2, uses: 2, icon: '🍵', price: 28, desc: '回复 2+1d3 生命。' },
+  bandage:     { name: '绷带',     type: 'consumable', kind: 'heal',   dice: '1d4', bonus: 1, uses: 3, icon: '🩹', price: 24, desc: '回复 1+1d4 生命。' },
+  lucky_coin:  { name: '幸运金币', type: 'consumable', kind: 'mod',    bonus: 3, uses: 1, icon: '🪙', price: 18, desc: '检定 +3（只加检定）。' },
+  pounce:      { name: '豹扑',     type: 'skill',      kind: 'attack', attr: 'dex', dice: '1d8', cd: 4, icon: '🐆', price: 80, desc: '敏捷检定 1d8。冷却 4 回合。' },
+};
+
+/* 种族被动（不占牌组，带冷却） */
+const PASSIVES = {
+  nine_lives: { name: '九命', icon: '🐾', cd: 8, desc: '受到致命伤害时免死一次（保留 1 点生命），冷却 8 回合。' },
+};
+
+/* 种族（扩展新种族：加一条数据即可） */
+const RACES = {
+  catgirl: {
+    name: '猫娘', icon: '🐱', title: '流浪的猫族剑士',
+    hp: 18,
+    attrs: { str: 1, dex: 3, con: 1, int: 1, wis: 2, cha: 2 },
+    gold: 20,
+    deck: ['claw_boots', 'knife', 'lucky_charm', 'potion', 'dart', 'claw_combo'],
+    passives: ['nine_lives'],
+  },
+};
+
+/* 敌人
+ * hp / dc（防御 DC） / attr（攻击检定使用的属性加值）
+ * behaviors : 3~6 张行为卡，每回合翻一张；pattern: 'shuffle' 洗牌 | 'cycle' 固定节奏
+ * loot      : 击败后可缴获的卡牌
+ */
+const ENEMIES = {
+  slime: {
+    name: '史莱姆娘', title: '黏糊糊的通道守卫', icon: '🟢', tier: 'normal',
+    hp: 10, dc: 8, attr: { key: 'str', name: '力量', value: 5 },
+    behaviors: [
+      { name: '弹跳撞击', type: 'attack', dice: '1d4', bonus: 1, icon: '🟢', desc: '攻击检定 vs 你的闪避 DC' },
+      { name: '黏液包裹', type: 'debuff', effect: { atkPenalty: 2 }, icon: '🧪', desc: '你下回合攻击检定 -2' },
+      { name: '弹跳撞击', type: 'attack', dice: '1d4', bonus: 1, icon: '🟢', desc: '攻击检定 vs 你的闪避 DC' },
+      { name: '黏液包裹', type: 'debuff', effect: { atkPenalty: 2 }, icon: '🧪', desc: '你下回合攻击检定 -2' },
+    ],
+    loot: ['bounce_strike', 'slime_gel'], gold: [10, 16],
+  },
+  wolf: {
+    name: '狼娘', title: '林间的猎手', icon: '🐺', tier: 'normal',
+    hp: 14, dc: 10, attr: { key: 'str', name: '力量', value: 5 },
+    behaviors: [
+      { name: '撕咬',     type: 'attack', dice: '1d6', bonus: 1, icon: '🦷', desc: '攻击检定 vs 你的闪避 DC' },
+      { name: '咆哮蓄力', type: 'charge', bonus: 3, icon: '🐺', desc: '下一次攻击的检定与伤害 +3' },
+      { name: '撕咬',     type: 'attack', dice: '1d6', bonus: 1, icon: '🦷', desc: '攻击检定 vs 你的闪避 DC' },
+      { name: '撕咬',     type: 'attack', dice: '1d6', bonus: 1, icon: '🦷', desc: '攻击检定 vs 你的闪避 DC' },
+    ],
+    loot: ['wolf_bite', 'wolf_howl'], gold: [14, 20],
+  },
+  spider: {
+    name: '蛛娘·夜歌', title: '精英 · 盘丝洞的主人', icon: '🕷️', tier: 'elite',
+    hp: 20, dc: 11, attr: { key: 'str', name: '力量', value: 5 },
+    behaviors: [
+      { name: '毒牙',     type: 'attack', dice: '1d4', bonus: 2, icon: '🕷️', desc: '攻击检定 vs 你的闪避 DC' },
+      { name: '魅惑',     type: 'charm',  dc: 11, icon: '💗', desc: 'vs 意志 DC11：失败则你下回合无法攻击' },
+      { name: '蛛丝束缚', type: 'debuff', effect: { atkPenalty: 2 }, icon: '🕸️', desc: '你下回合攻击检定 -2' },
+      { name: '毒牙',     type: 'attack', dice: '1d4', bonus: 2, icon: '🕷️', desc: '攻击检定 vs 你的闪避 DC' },
+      { name: '毒牙',     type: 'attack', dice: '1d4', bonus: 2, icon: '🕷️', desc: '攻击检定 vs 你的闪避 DC' },
+    ],
+    loot: ['venom_fang', 'charm_eye', 'spider_silk'], gold: [32, 42],
+  },
+  dragon: {
+    name: '龙娘·绯炎', title: '首领 · 绯红之鳞', icon: '🐉', tier: 'boss', pattern: 'cycle',
+    hp: 26, dc: 12, attr: { key: 'str', name: '力量', value: 5 },
+    behaviors: [
+      { name: '龙爪',     type: 'attack', dice: '1d6', bonus: 1, icon: '🐉', desc: '攻击检定 vs 你的闪避 DC' },
+      { name: '龙威蓄力', type: 'charge', bonus: 3, icon: '🔥', desc: '下一次攻击的检定与伤害 +3' },
+      { name: '龙息',     type: 'attack', dice: '2d4', bonus: 2, icon: '🔥', desc: '蓄力后的大招' },
+      { name: '龙爪',     type: 'attack', dice: '1d6', bonus: 1, icon: '🐉', desc: '攻击检定 vs 你的闪避 DC' },
+      { name: '摆尾',     type: 'attack', dice: '1d4', bonus: 3, icon: '🐲', desc: '攻击检定 vs 你的闪避 DC' },
+    ],
+    loot: ['dragon_breath'], gold: [80, 100],
+  },
+};
+const TIER_LABEL = { normal: '普通', elite: '精英', boss: '首领' };
+
+/* 随机事件
+ * check  : 对抗检定（属性 + DC）；success / fail / crit（crit 会覆盖 success 同名字段并追加奖励）
+ * 奖励字段：card 卡牌 id、gold 金币（可为负）、hp 生命变化、heal 幅度检定治疗公式
+ */
+const EVENTS = {
+  stone_gate: {
+    name: '倒塌石门', icon: '🚪',
+    text: '通道被一扇倒塌的石门堵死，只留下一道狭窄的缝隙。只有身手足够灵活的人才能钻过去。',
+    check: { attr: 'dex', dc: 9, label: '敏捷检定 DC 9' },
+    success: { text: '你轻盈地钻过缝隙，在门后捡到一枚幸运符。', card: 'lucky_charm' },
+    fail:    { text: '你被卡在半路，蹭破了皮。', hp: -1 },
+    crit:    { text: '大成功！你行云流水般钻了过去，还顺手摸走了门后的钱袋。', card: 'lucky_charm', gold: 15 },
+  },
+  spring: {
+    name: '清泉', icon: '💧',
+    text: '路边有一眼泛着微光的清泉，泉水看起来很干净。',
+    check: { attr: 'con', dc: 8, label: '体质检定 DC 8' },
+    success: { text: '泉水清甜，你喝了个饱。', heal: '2+1d4' },
+    fail:    { text: '水太凉了，你打了个喷嚏，有点着凉。', hp: -1 },
+    crit:    { text: '大成功！泉水似乎有奇效，你浑身舒畅。', heal: '4+1d4' },
+  },
+  merchant: {
+    name: '迷路的行商', icon: '🧳',
+    text: '一位迷路的行商向你问路。指对了有谢礼，指错了嘛……',
+    check: { attr: 'cha', dc: 10, label: '魅力检定 DC 10' },
+    success: { text: '你热情地指了路，行商感激地塞给你一袋金币。', gold: 30 },
+    fail:    { text: '你指错了方向，行商骂骂咧咧地走了，还顺走了你几枚金币。', gold: -10 },
+    crit:    { text: '大成功！行商把你当成知己，硬塞给你一件装备。', card: 'iron_claw', gold: 30 },
+  },
+};
+
+/* 地图节点类型 */
+const NODE_TYPES = {
+  start:  { name: '起点', icon: '🏠' },
+  battle: { name: '战斗', icon: '⚔️' },
+  elite:  { name: '精英', icon: '💀' },
+  shop:   { name: '商店', icon: '🪙' },
+  event:  { name: '事件', icon: '❓' },
+  camp:   { name: '营地', icon: '⛺' },
+  boss:   { name: '首领', icon: '🐉' },
+};
+
+const GENERIC_LOOT = ['whetstone', 'bandage', 'catnip_tea', 'iron_claw', 'lucky_coin', 'long_sword'];
+const RARE_LOOT = ['pounce', 'charm_eye', 'dragon_breath', 'claw_combo'];
+const SHOP_POOL = ['potion', 'bandage', 'catnip_tea', 'whetstone', 'lucky_coin', 'slime_gel', 'spider_silk',
+                   'dart', 'iron_claw', 'long_sword', 'pounce', 'claw_combo'];
+const SHOP_REMOVE_PRICE = 30;   // 商店移除卡牌服务价格
+
+/* ============ 3. 骰子引擎 ============ */
+
+/** 解析骰子公式，如 '2d4'、'1+1d2' → { groups:[{count,sides}], flat } */
+function parseFormula(str) {
+  const groups = []; let flat = 0;
+  if (!str) return { groups, flat };
+  const parts = String(str).match(/[+-]?[^+-]+/g) || [];
+  for (const part of parts) {
+    const m = part.trim().match(/^([+-]?)(\d*)d(\d+)$/i);
+    if (m) groups.push({ count: parseInt(m[2] || '1', 10), sides: parseInt(m[3], 10) });
+    else { const n = parseInt(part, 10); if (!isNaN(n)) flat += n; }
+  }
+  return { groups, flat };
+}
+
+/** 多个骰子点数和的概率分布（卷积），dist[k] = 点数和为 k 的概率 */
+function convolveDists(sidesList) {
+  let dist = [1];
+  for (const s of sidesList) {
+    const next = new Array(dist.length + s).fill(0);
+    for (let i = 0; i < dist.length; i++) {
+      if (!dist[i]) continue;
+      for (let v = 1; v <= s; v++) next[i + v] += dist[i] / s;
+    }
+    dist = next;
+  }
+  return dist;
+}
+/** 合计 ≥ dc 的概率（offset = 固定加值 + 属性加值） */
+function hitProbability(sidesList, offset, dc) {
+  const dist = convolveDists(sidesList);
+  let p = 0;
+  for (let k = 0; k < dist.length; k++) if (k + offset >= dc) p += dist[k];
+  return p;
+}
+/** 大成功概率：任意一颗骰子掷出满点 */
+function critProbability(sidesList) {
+  return sidesList.length ? 1 - sidesList.reduce((acc, s) => acc * (1 - 1 / s), 1) : 0;
+}
+/** 直接按公式掷出数值（用于事件治疗等无需动画的幅度检定） */
+function rollFormulaAmount(str) {
+  const f = parseFormula(str); let sum = f.flat;
+  for (const g of f.groups) for (let i = 0; i < g.count; i++) sum += randInt(1, g.sides);
+  return sum;
+}
+
+/** 逐颗掷骰动画：把结果写进 roll.results，并给满点骰子加高亮 */
+async function animateRoll(roll, trayId = 'main') {
+  const results = roll.dice.map(d => randInt(1, d.sides));
+  const tray = document.getElementById('tray-' + trayId);
+  if (!tray || !roll.dice.length) { roll.results = results; await sleep(320); return results; }
+  const els = Array.from(tray.querySelectorAll('.die'));
+  els.forEach(el => el.classList.add('rolling'));
+  const timer = setInterval(() => {
+    els.forEach((el, i) => {
+      if (!el.classList.contains('landed')) el.querySelector('.face').textContent = randInt(1, roll.dice[i].sides);
+    });
+  }, 60);
+  for (let i = 0; i < els.length; i++) {              // 一颗一颗落定
+    await sleep(360 + Math.random() * 160);
+    const el = els[i];
+    el.classList.remove('rolling');
+    el.classList.add('landed');
+    el.querySelector('.face').textContent = results[i];
+    if (results[i] === roll.dice[i].sides) el.classList.add('crit');
+  }
+  clearInterval(timer);
+  roll.results = results;
+  return results;
+}
+
+/* ============ 4. 检定引擎 ============ */
+
+/**
+ * 组合一次检定。
+ * 规则：所有卡牌的骰子 + 固定加值 + 属性加值（每次检定只加一次）→ 合计。
+ *  - 对抗检定：合计 vs dc（命中率可精确计算）
+ *  - 幅度检定：dc = null，效果大小 = 骰子点数 + amountFlat（不含属性加值与修正卡）
+ * mods: 额外状态修正 [{label, value, amount}]，amount=true 时同时计入效果大小
+ */
+function buildCheck({ cards = [], attrKey = null, attrBonus = 0, baseDice = null, baseFlat = 0, dc = null, mods = [] }) {
+  const dice = [];
+  let checkFlat = baseFlat, amountFlat = baseFlat;
+
+  if (baseDice) {
+    const f = parseFormula(baseDice);
+    f.groups.forEach(g => { for (let i = 0; i < g.count; i++) dice.push({ sides: g.sides, label: '基础' }); });
+    checkFlat += f.flat; amountFlat += f.flat;
+  }
+  for (const c of cards) {
+    if (c.kind === 'mod') { checkFlat += c.bonus || 0; continue; }   // 修正卡：只加检定
+    const f = parseFormula(c.dice);
+    f.groups.forEach(g => { for (let i = 0; i < g.count; i++) dice.push({ sides: g.sides, label: c.name, uid: c.uid }); });
+    checkFlat += f.flat + (c.bonus || 0);
+    amountFlat += f.flat + (c.bonus || 0);
+  }
+  for (const m of mods) { checkFlat += m.value; if (m.amount) amountFlat += m.value; }
+
+  const sidesList = dice.map(d => d.sides);
+  const expectDice = sidesList.reduce((s, x) => s + (x + 1) / 2, 0);
+  return {
+    dice, cards, checkFlat, amountFlat, attrKey, attrBonus, dc, mods,
+    expect: expectDice + checkFlat + attrBonus,          // 合计期望
+    amountExpect: expectDice + amountFlat,               // 效果（伤害/治疗）期望
+    hitProb: dc == null ? null : hitProbability(sidesList, checkFlat + attrBonus, dc),
+    critProb: critProbability(sidesList),
+    results: null, res: null, verdict: null, phase: 'preview',
+  };
+}
+
+/** 结算一次已掷出的检定 */
+function resolveRoll(roll) {
+  const diceSum = (roll.results || []).reduce((a, b) => a + b, 0);
+  const total = diceSum + roll.checkFlat + roll.attrBonus;                 // 对抗检定的合计
+  const crit = (roll.results || []).some((v, i) => v === roll.dice[i].sides); // 大成功：任一骰子满点
+  return { diceSum, total, crit, amount: diceSum + roll.amountFlat };      // 幅度检定的效果大小
+}
+
+/* ============ 5. 游戏状态与卡组操作 ============ */
+let G = null;          // 全局游戏状态
+let UID = 1;           // 卡牌实例 id 计数器
+
+/** 由卡牌库生成一张卡牌实例 */
+function makeCard(id) {
+  const t = CARD_DB[id];
+  if (!t) { console.warn('未知卡牌：', id); return null; }
+  return Object.assign({ uid: 'c' + (UID++), id }, t, {
+    uses: t.uses != null ? t.uses : null,
+    maxUses: t.uses != null ? t.uses : null,
+    cd: t.cd || 0,
+    cdLeft: 0,
+  });
+}
+/** 基础动作：不占牌组、无限次的保底攻击 */
+function basicCard() {
+  return { uid: 'basic', id: 'basic', name: '徒手攻击', type: 'basic', kind: 'attack', attr: 'str',
+           dice: '1d2', bonus: 0, icon: '✊', desc: '力量检定 1d2。基础动作，不占牌组。' };
+}
+function findCard(uid) {
+  if (uid === 'basic') return basicCard();
+  return G.player.deck.find(c => c.uid === uid) || null;
+}
+function deckSize() { return G.player.deck.length; }
+function addCardToDeck(id) { const c = makeCard(id); if (c) G.player.deck.push(c); return c; }
+function removeCardFromDeck(uid) {
+  const i = G.player.deck.findIndex(c => c.uid === uid);
+  if (i >= 0) G.player.deck.splice(i, 1);
+}
+/** 获得新卡：牌组满时进入「替换」流程 */
+function gainCard(cardId) {
+  if (deckSize() >= MAX_DECK) { G.replace = { cardId }; return false; }
+  addCardToDeck(cardId);
+  return true;
+}
+
+/** 结算卡牌代价：消耗品扣次数（用完移除）、技能卡进入冷却（检定失败冷却更长） */
+function consumeCards(cards, { applyCd = false, fail = false } = {}) {
+  for (const c of cards) {
+    if (!c || c.type === 'basic') continue;
+    const real = G.player.deck.find(x => x.uid === c.uid);
+    if (!real) continue;
+    if (real.type === 'consumable') {
+      real.uses -= 1;
+      if (real.uses <= 0) { removeCardFromDeck(real.uid); log(`【${real.name}】用尽，从卡组移除。`, 'warn'); }
+    } else if (real.type === 'skill' && applyCd) {
+      real.cdLeft = real.cd + (fail ? 2 : 0);
+      log(fail ? `【${real.name}】落空，进入更长冷却（${real.cdLeft} 回合）。` : `【${real.name}】进入冷却（${real.cdLeft} 回合）。`, 'info');
+    }
+  }
+}
+
+function log(text, cls = 'info') {
+  G.log.push({ text, cls });
+  if (G.log.length > 90) G.log.shift();
+}
+let toastTimer = null;
+function toast(msg) {
+  G.toast = msg; render();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { if (G && G.toast === msg) { G.toast = null; if (!G.busy) render(); } }, 2200);
+}
+
+function healPlayer(n) {
+  const p = G.player;
+  const before = p.hp;
+  p.hp = Math.min(p.maxHp, p.hp + n);
+  log(`💚 恢复 ${p.hp - before} 点生命（掷出 ${n}）。`, 'good');
+}
+/** 玩家受到伤害；致命时尝试触发「九命」 */
+function damagePlayer(n, source) {
+  const p = G.player;
+  p.hp -= n;
+  log(`💥 ${source} 造成 ${n} 点伤害。`, 'bad');
+  if (p.hp <= 0) {
+    const nine = p.passives.find(x => x.id === 'nine_lives');
+    if (nine && nine.cdLeft <= 0) {
+      p.hp = 1; nine.cdLeft = nine.cd;
+      log('✨【九命】触发！你从致命一击中逃生（保留 1 点生命）。', 'good');
+    } else p.hp = 0;
+  }
+}
+/** 玩家闪避 DC：基础 6 + 敏捷加值 */
+function playerDodgeDC() { return 6 + G.player.attrs.dex; }
+/** 高感知可预览更多敌人行为卡 */
+function previewCount() { return 1 + Math.floor(G.player.attrs.wis / 2); }
+
+function createState() {
+  return {
+    screen: 'title',
+    player: null, map: null, pos: { layer: 0, idx: 0 },
+    battle: null, event: null, shop: null, camp: null, reward: null, replace: null, ending: null,
+    modal: null, toast: null, log: [], busy: false,
+    stats: { turns: 0, kills: 0, checks: 0, rolls: 0, crits: 0, nodes: 0 },
+  };
+}
+
+/** 开局：按种族数据生成主角与初始卡组，并生成地图 */
+function newGame() {
+  UID = 1;
+  G = createState();
+  const race = RACES.catgirl;
+  G.player = {
+    name: race.name, icon: race.icon, title: race.title,
+    hp: race.hp, maxHp: race.hp,
+    attrs: Object.assign({}, race.attrs),
+    gold: race.gold,
+    deck: [],
+    passives: (race.passives || []).map(id => Object.assign({ id, cdLeft: 0 }, PASSIVES[id])),
+    sharpen: 0,                       // 营地「磨爪」：下一场战斗首回合攻击 +3
+  };
+  race.deck.forEach(id => addCardToDeck(id));
+  G.map = genMap();
+  G.screen = 'map';
+  log('🎲 猫娘踏上了旅途。点击地图上闪烁的节点前进。', 'sys');
+  render();
+}
+
+/* ============ 6. 地图生成（分支随机） ============ */
+const MAP_LAYERS = 7;   // 第 1~6 层为普通节点，第 7 层为首领
+
+function genMap() {
+  const layers = [[{ layer: 0, idx: 0, type: 'start', next: [], done: true }]];
+  // 每层允许出现的节点类型与权重
+  const allowed = {
+    1: [['battle', 5], ['event', 3]],
+    2: [['battle', 4], ['event', 3], ['shop', 2]],
+    3: [['battle', 4], ['elite', 2], ['event', 2], ['camp', 2]],
+    4: [['battle', 3], ['elite', 3], ['shop', 2], ['event', 2], ['camp', 1]],
+    5: [['battle', 3], ['elite', 3], ['camp', 2], ['shop', 1], ['event', 2]],
+    6: [['camp', 4], ['shop', 3], ['battle', 2]],
+  };
+  for (let L = 1; L < MAP_LAYERS; L++) {
+    const count = L === 1 ? 3 : randInt(2, 4);
+    const nodes = [];
+    for (let i = 0; i < count; i++) nodes.push({ layer: L, idx: i, type: weightedPick(allowed[L]), next: [], done: false });
+    layers.push(nodes);
+  }
+  layers.push([{ layer: MAP_LAYERS, idx: 0, type: 'boss', next: [], done: false }]);
+
+  // 保证各类节点至少出现一次（把多余的战斗节点改掉）
+  const ensure = (type, range, min) => {
+    const count = layers.flat().filter(n => n.type === type).length;
+    const cands = layers.flat().filter(n => range.includes(n.layer) && n.type === 'battle');
+    for (let i = count; i < min && cands.length; i++) cands.splice(Math.floor(Math.random() * cands.length), 1)[0].type = type;
+  };
+  ensure('battle', [1, 2, 3, 4, 5], 3);
+  ensure('elite', [3, 4, 5], 1);
+  ensure('shop', [2, 3, 4, 5, 6], 1);
+  ensure('camp', [3, 5, 6], 2);
+  ensure('event', [1, 2, 3, 4, 5], 1);
+
+  // 分配敌人与事件内容（「倒塌石门」必定出现）
+  const eventNodes = layers.flat().filter(n => n.type === 'event');
+  const eventOrder = shuffle(Object.keys(EVENTS).filter(id => id !== 'stone_gate'));
+  eventNodes.forEach((n, i) => { n.event = i === 0 ? 'stone_gate' : eventOrder[(i - 1) % eventOrder.length]; });
+  layers.flat().forEach(n => {
+    if (n.type === 'battle') n.enemy = n.layer <= 2 ? pick(['slime', 'slime', 'wolf']) : pick(['slime', 'wolf', 'wolf']);
+    if (n.type === 'elite') n.enemy = 'spider';
+    if (n.type === 'boss') n.enemy = 'dragon';
+  });
+
+  // 连边：每个节点至少一条出边，下一层每个节点至少一条入边，尽量不交叉
+  for (let L = 0; L < layers.length - 1; L++) {
+    const cur = layers[L], nxt = layers[L + 1];
+    const m = cur.length, n = nxt.length;
+    const base = i => (m === 1 ? 0 : Math.round(i * (n - 1) / (m - 1)));
+    cur.forEach((node, i) => { node.next = [base(i)]; });
+    for (let i = 0; i < m; i++) {
+      if (Math.random() > 0.45) continue;
+      const b = base(i);
+      const leftMax = i > 0 ? Math.max.apply(null, cur[i - 1].next) : -1;
+      const rightMin = i < m - 1 ? Math.min.apply(null, cur[i + 1].next) : n;
+      const cand = [b + 1, b - 1].filter(j => j >= 0 && j < n && j > leftMax && j < rightMin && !cur[i].next.includes(j));
+      if (cand.length) cur[i].next.push(cand[0]);
+    }
+    nxt.forEach((_, j) => {
+      if (cur.some(node => node.next.includes(j))) return;
+      const i = n === 1 ? 0 : Math.round(j * (m - 1) / Math.max(1, n - 1));
+      if (!cur[i].next.includes(j)) cur[i].next.push(j);
+    });
+    cur.forEach(node => node.next.sort((a, b) => a - b));
+  }
+  return { layers };
+}
+
+/** 进入地图节点 */
+function enterNode(layer, idx) {
+  const node = G.map.layers[layer] && G.map.layers[layer][idx];
+  if (!node || layer !== G.pos.layer + 1) return;
+  const cur = G.map.layers[G.pos.layer][G.pos.idx];
+  if (!cur.next.includes(idx)) return;                 // 只能走连线
+  G.pos = { layer, idx };
+  node.done = true;
+  G.stats.nodes++;
+  log(`🗺 第 ${layer} 层：${NODE_TYPES[node.type].name}`, 'sys');
+  if (node.type === 'battle' || node.type === 'elite' || node.type === 'boss') startBattle(node.enemy);
+  else if (node.type === 'event') startEvent(node.event);
+  else if (node.type === 'shop') startShop();
+  else if (node.type === 'camp') startCamp();
+}
+
+/* ============ 7. 战斗系统 ============ */
+
+function startBattle(enemyId) {
+  const def = ENEMIES[enemyId];
+  const enemy = {
+    id: enemyId, name: def.name, title: def.title, icon: def.icon, tier: def.tier,
+    hp: def.hp, maxHp: def.hp, dc: def.dc, attr: def.attr, pattern: def.pattern || 'shuffle',
+    behaviors: def.behaviors.map(b => Object.assign({}, b)),
+    draw: [], discard: [],
+    charge: 0,          // 蓄力：下一次攻击的检定与伤害 +N
+    exposedTurns: 0,     // 破绽：防御 DC -2
+    charmed: 0,          // 被魅惑：跳过下回合行动
+  };
+  G.battle = {
+    enemy, turn: 0, phase: 'player', sel: [], attackDone: false, healDone: false,
+    player: { atkBonus: G.player.sharpen, atkPenalty: 0, noAttack: false },
+    roll: null, rollLive: false, reveal: null,
+  };
+  G.player.sharpen = 0;
+  refillEnemyDraw(enemy);
+  G.screen = 'battle';
+  log(`⚔️ 遭遇【${enemy.name}】！`, 'sys');
+  playerTurnStart();
+}
+
+/** 敌人行为牌堆：抽空后重新洗入（cycle 模式保持固定节奏） */
+function refillEnemyDraw(e) {
+  if (e.draw.length) return;
+  e.draw = e.pattern === 'cycle' ? e.behaviors.slice() : shuffle(e.behaviors);
+  e.discard = [];
+}
+
+/** 玩家回合开始：冷却递减、重置行动限制 */
+function playerTurnStart() {
+  const b = G.battle;
+  b.turn++; G.stats.turns++;
+  b.phase = 'player'; b.sel = []; b.attackDone = false; b.healDone = false; b.roll = null; b.rollLive = false; b.reveal = null;
+  for (const c of G.player.deck) if (c.cdLeft > 0) c.cdLeft--;
+  for (const ps of G.player.passives) if (ps.cdLeft > 0) ps.cdLeft--;
+  if (b.player.noAttack) log('💗 你被魅惑了：本回合无法攻击。', 'warn');
+  if (b.player.atkPenalty) log(`🧪 黏液缠身：本回合攻击检定 ${b.player.atkPenalty}。`, 'warn');
+  if (b.turn === 1 && b.player.atkBonus) log(`🐾 磨爪生效：首回合攻击检定 +${b.player.atkBonus}。`, 'good');
+  refillEnemyDraw(b.enemy);
+  render();
+}
+
+/* —— 出牌选择 —— */
+function battleCtx() {
+  const b = G.battle;
+  return { sel: b.sel, allowHeal: true, attackDone: b.attackDone || b.phase !== 'player', healDone: b.healDone,
+           noAttack: b.player.noAttack, maxAttack: 3, maxMod: 1, ignoreCd: false };
+}
+function eventCtx() {
+  return { sel: G.event.sel, allowHeal: false, attackDone: false, healDone: false, noAttack: false,
+           maxAttack: 3, maxMod: 1, ignoreCd: true };
+}
+function modalCtx() {
+  return { sel: G.modal.sel, allowHeal: false, attackDone: false, healDone: false, noAttack: false,
+           maxAttack: 3, maxMod: 1, ignoreCd: false };
+}
+
+/** 这张卡当前能否加入检定 */
+function canSelect(card, ctx) {
+  if (card.kind === 'heal') {
+    if (!ctx.allowHeal) return { ok: false, reason: '治疗卡不能用于这个检定' };
+    if (ctx.healDone) return { ok: false, reason: '本回合已经使用过治疗' };
+  } else {
+    if (ctx.noAttack) return { ok: false, reason: '被魅惑：本回合无法攻击' };
+    if (ctx.attackDone) return { ok: false, reason: '本回合攻击检定已执行' };
+  }
+  if (card.cdLeft > 0 && !ctx.ignoreCd) return { ok: false, reason: `冷却中（剩 ${card.cdLeft} 回合）` };
+  return { ok: true };
+}
+
+/** 选中 / 取消一张卡，并执行出牌限制（最多 3 张攻击/技能卡 + 1 张修正卡 + 1 张治疗卡） */
+function toggleSelect(uid, ctx) {
+  const list = ctx.sel;
+  const card = findCard(uid);
+  if (!card) return;
+  const i = list.indexOf(uid);
+  if (i >= 0) { list.splice(i, 1); return; }
+  const v = canSelect(card, ctx);
+  if (!v.ok) { toast(v.reason); return; }
+  const kindOf = u => (findCard(u) || {}).kind;
+  if (card.kind === 'heal') {                       // 治疗卡与攻击卡互斥
+    for (let k = list.length - 1; k >= 0; k--) if (kindOf(list[k]) !== 'heal') list.splice(k, 1);
+    list.push(uid); return;
+  }
+  for (let k = list.length - 1; k >= 0; k--) if (kindOf(list[k]) === 'heal') list.splice(k, 1);
+  const atk = list.filter(u => kindOf(u) === 'attack').length;
+  const mod = list.filter(u => kindOf(u) === 'mod').length;
+  if (card.kind === 'attack' && atk >= ctx.maxAttack) { toast(`每次检定最多 ${ctx.maxAttack} 张攻击/技能卡`); return; }
+  if (card.kind === 'mod' && mod >= ctx.maxMod) { toast(`每次检定最多 ${ctx.maxMod} 张修正卡`); return; }
+  list.push(uid);
+}
+
+/** 攻击检定：属性加值取所选卡牌中玩家最高的那个属性（每次检定只加一次） */
+function bestAttr(cards) {
+  let best = 'str', bv = -1;
+  for (const c of cards) if (c.attr && G.player.attrs[c.attr] > bv) { bv = G.player.attrs[c.attr]; best = c.attr; }
+  return best;
+}
+function buildAttackCheck(cards) {
+  const b = G.battle, e = b.enemy;
+  const attrKey = bestAttr(cards);
+  const dc = e.dc - (e.exposedTurns > 0 ? 2 : 0);
+  const mods = [];
+  if (b.player.atkBonus) mods.push({ label: '磨爪', value: b.player.atkBonus });
+  if (b.player.atkPenalty) mods.push({ label: '黏液', value: -b.player.atkPenalty });
+  const roll = buildCheck({ cards, attrKey, attrBonus: G.player.attrs[attrKey], dc, mods });
+  roll.kind = 'attack';
+  roll.title = `⚔️ 攻击检定 vs ${e.name} 防御 DC ${dc}`;
+  return roll;
+}
+function buildHealCheck(card) {
+  const roll = buildCheck({ cards: [card] });       // 幅度检定：无 DC，不加属性
+  roll.kind = 'heal';
+  roll.title = '💚 治疗 · 幅度检定（无 DC）';
+  return roll;
+}
+
+/** 玩家攻击：对抗检定（命中）→ 幅度检定（伤害） */
+async function doAttack() {
+  const b = G.battle, e = b.enemy;
+  if (!b || G.busy || b.phase !== 'player') return;
+  const cards = b.sel.map(findCard).filter(Boolean);
+  if (!cards.some(c => c.kind === 'attack')) { toast('先点选至少一张攻击/技能卡'); return; }
+  const roll = buildAttackCheck(cards);
+  G.busy = true; b.roll = roll; b.rollLive = true; roll.phase = 'rolling'; G.stats.checks++;
+  render();
+  await animateRoll(roll, 'main');
+  const r = resolveRoll(roll); roll.res = r; roll.phase = 'done';
+  G.stats.rolls += roll.dice.length; if (r.crit) G.stats.crits++;
+
+  const hit = r.total >= roll.dc;
+  const dmg = hit ? r.amount * (r.crit ? 2 : 1) : 0;
+  roll.verdict = {
+    ok: hit, crit: r.crit,
+    title: hit ? (r.crit ? '大成功 · 暴击！' : '命中！') : '未命中…',
+    detail: hit ? `伤害 ${dmg}${r.crit ? '（暴击 ×2）' : ''}` : '攻击被躲开 / 挡下',
+  };
+  render();
+  await sleep(950);
+
+  if (hit) {
+    e.hp = Math.max(0, e.hp - dmg);
+    log(`🗡️ 【${cards.map(c => c.name).join('＋')}】掷出 ${r.total}（DC ${roll.dc}）→ 命中，造成 ${dmg} 点伤害${r.crit ? '（大成功·暴击）' : ''}。`, 'good');
+    for (const c of cards) {
+      if (c.special === 'expose' && e.exposedTurns <= 0) { e.exposedTurns = 2; log(`🐺【${c.name}】撕开破绽：敌人防御 DC -2（2 回合）。`, 'good'); }
+      if (c.special === 'charm' && e.charmed <= 0) { e.charmed = 1; log(`💗【${c.name}】生效：${e.name} 下回合无法行动！`, 'good'); }
+    }
+  } else {
+    log(`💨 攻击掷出 ${r.total}，未达到 DC ${roll.dc}，落空了。`, 'bad');
+  }
+  consumeCards(cards, { applyCd: true, fail: !hit });
+  b.attackDone = true; b.sel = []; b.player.atkBonus = 0;
+  G.busy = false;
+  if (e.hp <= 0) { winBattle(); return; }
+  render();
+}
+
+/** 玩家治疗：幅度检定（1+1d2 之类），大成功额外 +2 */
+async function doHeal() {
+  const b = G.battle;
+  if (!b || G.busy || b.phase !== 'player') return;
+  const card = b.sel.map(findCard).filter(c => c && c.kind === 'heal')[0];
+  if (!card) { toast('先点选一张治疗卡'); return; }
+  const roll = buildHealCheck(card);
+  G.busy = true; b.roll = roll; b.rollLive = true; roll.phase = 'rolling'; G.stats.checks++;
+  render();
+  await animateRoll(roll, 'main');
+  const r = resolveRoll(roll); roll.res = r; roll.phase = 'done';
+  G.stats.rolls += roll.dice.length; if (r.crit) G.stats.crits++;
+  const amount = r.amount + (r.crit ? 2 : 0);
+  roll.verdict = { ok: true, crit: r.crit, title: r.crit ? '大成功！' : '治疗完成', detail: `回复 ${amount} 点生命${r.crit ? '（大成功额外 +2）' : ''}` };
+  healPlayer(amount);
+  consumeCards([card], { applyCd: false });
+  b.healDone = true; b.sel = [];
+  G.busy = false;
+  render();
+}
+
+/** 结束玩家回合 → 敌人回合 */
+async function endTurn() {
+  const b = G.battle;
+  if (!b || G.busy || b.phase !== 'player') return;
+  G.busy = true;
+  b.player.atkPenalty = 0; b.player.noAttack = false;   // 本回合的临时状态到期
+  b.sel = []; b.phase = 'enemy';
+  render();
+  await enemyTurn();
+  G.busy = false;
+  if (G.player.hp <= 0) { lose(); return; }
+  playerTurnStart();
+}
+
+/** 敌人回合：翻一张行为卡并演出 */
+async function enemyTurn() {
+  const b = G.battle, e = b.enemy;
+  refillEnemyDraw(e);
+  const card = e.draw.shift();
+  e.discard.push(card);
+  b.reveal = card; b.roll = null;
+  render();
+  await sleep(850);
+
+  if (e.charmed > 0) {
+    e.charmed--;
+    log(`💗 ${e.name} 被魅惑，呆立原地无法行动。`, 'good');
+  } else {
+    await runEnemyCard(card);
+  }
+  if (e.exposedTurns > 0) e.exposedTurns--;
+  render();
+  await sleep(500);
+}
+
+async function runEnemyCard(card) {
+  const b = G.battle, e = b.enemy;
+  if (card.type === 'attack') {
+    const mods = [];
+    if (e.charge) mods.push({ label: '蓄力', value: e.charge, amount: true });
+    const roll = buildCheck({ cards: [], attrKey: e.attr.key, attrBonus: e.attr.value,
+                              baseDice: card.dice, baseFlat: card.bonus || 0, dc: playerDodgeDC(), mods });
+    roll.kind = 'enemy-attack';
+    roll.title = `💥 ${e.name} 的【${card.name}】 vs 你的闪避 DC ${roll.dc}`;
+    b.roll = roll; b.rollLive = true; roll.phase = 'rolling'; G.stats.checks++;
+    render();
+    await animateRoll(roll, 'main');
+    const r = resolveRoll(roll); roll.res = r; roll.phase = 'done';
+    G.stats.rolls += roll.dice.length; if (r.crit) G.stats.crits++;
+    const hit = r.total >= roll.dc;
+    const dmg = hit ? r.amount * (r.crit ? 2 : 1) : 0;
+    roll.verdict = {
+      ok: hit, crit: r.crit,
+      title: hit ? (r.crit ? '大成功 · 暴击！' : '命中！') : '你闪开了！',
+      detail: hit ? `你受到 ${dmg} 点伤害` : '毫发无伤',
+    };
+    render();
+    await sleep(900);
+    if (hit) damagePlayer(dmg, `${e.name} 的【${card.name}】`);
+    else log(`💨 ${e.name} 的【${card.name}】掷出 ${r.total}，未达到你的闪避 DC ${roll.dc}。`, 'good');
+    e.charge = 0;
+  } else if (card.type === 'charge') {
+    e.charge += card.bonus || 0;
+    log(`⚡ ${e.name}【${card.name}】蓄力！下一次攻击的检定与伤害 +${e.charge}。`, 'warn');
+  } else if (card.type === 'debuff') {
+    const eff = card.effect || {};
+    if (eff.atkPenalty) b.player.atkPenalty = eff.atkPenalty;
+    log(`🧪 ${e.name} 使用【${card.name}】：${card.desc}。`, 'warn');
+  } else if (card.type === 'charm') {
+    const res = await askPlayerCheck({
+      title: `💗 抵抗【${card.name}】`,
+      desc: `${e.name} 对你施放魅惑。掷 1d6 + 感知 + 所选卡牌，对抗意志 DC ${card.dc}。失败则下回合无法攻击。`,
+      attr: 'wis', baseDice: '1d6', dc: card.dc,
+    });
+    if (res.success) {
+      log(`✨ 你抵抗了魅惑（${res.total} vs DC ${card.dc}）。`, 'good');
+      if (res.crit) { e.exposedTurns = 2; log(`${e.name} 因魅惑失败而动摇：防御 DC -2（2 回合）。`, 'good'); }
+    } else {
+      b.player.noAttack = true;
+      log(`💗 你被魅惑了（${res.total} vs DC ${card.dc}）：下回合无法攻击。`, 'bad');
+    }
+  }
+  render();
+}
+
+/** 防御检定弹窗：让玩家出牌抵抗（返回 Promise） */
+function askPlayerCheck(opts) {
+  return new Promise(resolve => {
+    G.modal = Object.assign({ type: 'check', sel: [], roll: null, verdict: null, rolled: false, busy: false, resolve }, opts);
+    render();
+  });
+}
+async function modalRoll() {
+  const m = G.modal;
+  if (!m || m.busy || m.rolled) return;
+  const cards = m.sel.map(findCard).filter(Boolean);
+  const roll = buildCheck({ cards, attrKey: m.attr, attrBonus: G.player.attrs[m.attr], baseDice: m.baseDice, dc: m.dc });
+  roll.kind = 'modal';
+  roll.title = `${m.title} · 目标 DC ${m.dc}`;
+  m.busy = true; m.roll = roll; roll.phase = 'rolling'; G.stats.checks++;
+  render();
+  await animateRoll(roll, 'modal');
+  const r = resolveRoll(roll); roll.res = r; roll.phase = 'done';
+  G.stats.rolls += roll.dice.length; if (r.crit) G.stats.crits++;
+  const success = r.total >= m.dc;
+  roll.verdict = { ok: success, crit: r.crit, title: success ? (r.crit ? '大成功！' : '抵抗成功') : '抵抗失败', detail: `${r.total} vs DC ${m.dc}` };
+  m.rolled = true;
+  m.result = { success, crit: r.crit, total: r.total };
+  consumeCards(cards, { applyCd: false });
+  m.busy = false;
+  render();
+}
+function modalContinue() {
+  const m = G.modal;
+  if (!m || !m.rolled) return;
+  G.modal = null;
+  render();
+  m.resolve(m.result);
+}
+
+function winBattle() {
+  const e = G.battle.enemy;
+  const def = ENEMIES[e.id];
+  G.stats.kills++;
+  log(`🏆 击败了【${e.name}】！`, 'good');
+  const gold = randInt(def.gold[0], def.gold[1]);
+  G.player.gold += gold;
+  G.battle = null;
+  if (def.tier === 'boss') { G.screen = 'ending'; G.ending = { win: true }; render(); return; }
+  // 战利品：2 张缴获的行为卡 + 1 张通用卡（精英额外再给 1 张稀有）
+  const opts = shuffle(def.loot || []).slice(0, 2);
+  const extra = shuffle(GENERIC_LOOT.filter(id => !opts.includes(id)))[0];
+  if (extra) opts.push(extra);
+  if (def.tier === 'elite') {
+    const rare = shuffle(RARE_LOOT.concat(def.loot || []).filter(id => !opts.includes(id)))[0];
+    if (rare) opts.push(rare);
+  }
+  G.reward = { enemyName: e.name, gold, options: shuffle(opts), picked: null };
+  G.screen = 'reward';
+  render();
+}
+function lose() {
+  G.battle = null;
+  G.screen = 'ending'; G.ending = { win: false };
+  log('💀 猫娘倒下了……', 'bad');
+  render();
+}
+
+/* ============ 8. 节点系统 ============ */
+
+/* —— 事件 —— */
+function startEvent(id) {
+  G.event = { id, phase: 'choose', sel: [], roll: null, outcome: null, notes: [] };
+  G.screen = 'event';
+  log(`❓ 事件：【${EVENTS[id].name}】`, 'sys');
+  render();
+}
+function buildEventCheck(cards) {
+  const ev = EVENTS[G.event.id];
+  const roll = buildCheck({ cards, attrKey: ev.check.attr, attrBonus: G.player.attrs[ev.check.attr], dc: ev.check.dc });
+  roll.kind = 'event';
+  roll.title = `🎲 ${ATTRS[ev.check.attr].name}检定 vs DC ${ev.check.dc}`;
+  return roll;
+}
+async function eventRoll() {
+  const ge = G.event, ev = EVENTS[ge.id];
+  if (G.busy || ge.phase !== 'choose') return;
+  const cards = ge.sel.map(findCard).filter(Boolean);
+  const roll = buildEventCheck(cards);
+  G.busy = true; ge.roll = roll; roll.phase = 'rolling'; G.stats.checks++;
+  render();
+  await animateRoll(roll, 'main');
+  const r = resolveRoll(roll); roll.res = r; roll.phase = 'done';
+  G.stats.rolls += roll.dice.length; if (r.crit) G.stats.crits++;
+
+  const success = r.total >= ev.check.dc;
+  const outcome = r.crit ? Object.assign({}, ev.success, ev.crit) : success ? ev.success : ev.fail;
+  roll.verdict = {
+    ok: success, crit: r.crit,
+    title: r.crit ? '大成功！' : success ? '检定成功' : '检定失败',
+    detail: `${r.total} vs DC ${ev.check.dc}`,
+  };
+  const notes = [];
+  const p = G.player;
+  if (outcome.hp) { p.hp = Math.max(1, p.hp + outcome.hp); notes.push(`生命 ${outcome.hp > 0 ? '+' : ''}${outcome.hp}`); }
+  if (outcome.gold) { p.gold = Math.max(0, p.gold + outcome.gold); notes.push(`金币 ${outcome.gold > 0 ? '+' : ''}${outcome.gold}`); }
+  if (outcome.heal) { const n = rollFormulaAmount(outcome.heal); p.hp = Math.min(p.maxHp, p.hp + n); notes.push(`治疗 +${n}（${outcome.heal}）`); }
+  if (outcome.card) {
+    const ok = gainCard(outcome.card);
+    notes.push(ok ? `获得卡牌【${CARD_DB[outcome.card].name}】` : `牌组已满：需替换才能获得【${CARD_DB[outcome.card].name}】`);
+  }
+  consumeCards(cards, { applyCd: false });
+  ge.outcome = outcome; ge.notes = notes; ge.phase = 'done';
+  log(`【${ev.name}】${roll.verdict.title}：${outcome.text}`, success ? 'good' : 'bad');
+  G.busy = false;
+  render();
+}
+
+/* —— 商店 —— */
+function startShop() {
+  const heals = shuffle(SHOP_POOL.filter(id => CARD_DB[id].kind === 'heal'));
+  const others = shuffle(SHOP_POOL.filter(id => CARD_DB[id].kind !== 'heal'));
+  const ids = [heals[0]].concat(others.slice(0, 4));
+  G.shop = { items: ids.map(id => ({ id, price: CARD_DB[id].price, sold: false })) };
+  G.screen = 'shop';
+  log('🪙 你来到一家小商店。', 'sys');
+  render();
+}
+function buyItem(i) {
+  const it = G.shop.items[i];
+  if (!it || it.sold) return;
+  if (G.player.gold < it.price) { toast('金币不足'); return; }
+  if (deckSize() >= MAX_DECK) { toast(`牌组已满（${MAX_DECK} 张），可先移除卡牌`); return; }
+  G.player.gold -= it.price; it.sold = true;
+  addCardToDeck(it.id);
+  log(`🪙 购买【${CARD_DB[it.id].name}】，花费 ${it.price} 金币。`, 'good');
+  render();
+}
+function shopRemove(uid) {
+  if (G.player.gold < SHOP_REMOVE_PRICE) { toast('金币不足'); return; }
+  if (deckSize() <= 3) { toast('牌组至少保留 3 张卡'); return; }
+  const c = findCard(uid); if (!c) return;
+  G.player.gold -= SHOP_REMOVE_PRICE;
+  removeCardFromDeck(uid);
+  log(`🗑️ 移除【${c.name}】，花费 ${SHOP_REMOVE_PRICE} 金币。`, 'warn');
+  render();
+}
+
+/* —— 营地 —— */
+function startCamp() {
+  G.camp = { done: false, roll: null, text: '' };
+  G.screen = 'camp';
+  log('⛺ 你在营地生起篝火。', 'sys');
+  render();
+}
+async function campRest() {
+  const c = G.camp;
+  if (G.busy || c.done) return;
+  const roll = buildCheck({ cards: [], baseDice: '1d4', baseFlat: 6 });   // 6+1d4 幅度检定
+  roll.kind = 'heal';
+  roll.title = '⛺ 休整 · 幅度检定 6+1d4';
+  G.busy = true; c.roll = roll; roll.phase = 'rolling';
+  render();
+  await animateRoll(roll, 'main');
+  const r = resolveRoll(roll); roll.res = r; roll.phase = 'done';
+  const amount = r.amount + (r.crit ? 2 : 0);
+  roll.verdict = { ok: true, crit: r.crit, title: r.crit ? '大成功！' : '休整完毕', detail: `回复 ${amount} 点生命${r.crit ? '（大成功额外 +2）' : ''}` };
+  healPlayer(amount);
+  c.done = true; c.text = `你睡了一觉，回复了生命。`;
+  G.busy = false;
+  render();
+}
+function campSharpen() {
+  const c = G.camp;
+  if (c.done) return;
+  G.player.sharpen = 3;
+  c.done = true;
+  c.text = '你把爪子磨得雪亮：下一场战斗的首回合攻击检定 +3。';
+  log('🐾 ' + c.text, 'good');
+  render();
+}
+
+/* —— 战利品 / 牌组替换 —— */
+function rewardPick(id) {
+  const r = G.reward;
+  if (!r || r.picked) return;
+  r.picked = id;
+  if (gainCard(id)) log(`🎁 收下战利品【${CARD_DB[id].name}】。`, 'good');
+  render();
+}
+function replacePick(uid) {
+  const rp = G.replace;
+  if (!rp) return;
+  const c = findCard(uid);
+  if (c) { removeCardFromDeck(uid); log(`🔄 用【${CARD_DB[rp.cardId].name}】替换了【${c.name}】。`, 'warn'); }
+  addCardToDeck(rp.cardId);
+  G.replace = null;
+  G.screen = 'map';
+  render();
+}
+function leaveNode() {
+  G.battle = null; G.event = null; G.shop = null; G.camp = null; G.reward = null;
+  G.screen = G.replace ? 'replace' : 'map';
+  render();
+}
+
+/* ============ 9. UI 渲染 ============ */
+
+function cardFormula(c) {
+  if (c.kind === 'mod') return `+${c.bonus}`;
+  if (c.kind === 'heal') return `${c.bonus || 0}+${c.dice}`;
+  const s = [];
+  if (c.dice) s.push(c.dice);
+  if (c.bonus) s.push(`+${c.bonus}`);
+  return s.join(' ') || '—';
+}
+
+/** 卡面：名称 / 骰子公式 / 剩余次数 / 类型标签 */
+function viewCard(c, o = {}) {
+  let foot;
+  if (c.type === 'consumable') foot = `<span class="uses">剩余 ${c.uses}/${c.maxUses}</span>`;
+  else if (c.type === 'skill') foot = `<span class="uses ${c.cdLeft > 0 ? 'cooling' : ''}">${c.cdLeft > 0 ? `冷却剩 ${c.cdLeft} 回合` : `冷却 ${c.cd} 回合`}</span>`;
+  else if (c.type === 'equip') foot = `<span class="uses">永久</span>`;
+  else foot = `<span class="uses">无限</span>`;
+  const attrs = [];
+  if (o.action) attrs.push(`data-act="${o.action}"`);
+  if (o.uid) attrs.push(`data-uid="${o.uid}"`);
+  if (o.id) attrs.push(`data-id="${o.id}"`);
+  const cls = ['card', `type-${c.type}`, `kind-${c.kind}`, o.selected ? 'selected' : '', o.disabled ? 'disabled' : '', o.small ? 'small' : ''].filter(Boolean).join(' ');
+  const tip = [c.desc || '', o.reason || ''].filter(Boolean).join(' / ');
+  return `<div class="${cls}" ${attrs.join(' ')} title="${tip}">
+    <div class="card-top"><span class="tag">${TYPE_LABEL[c.type] || '卡牌'}</span>${KIND_LABEL[c.kind] ? `<span class="ktag">${KIND_LABEL[c.kind]}</span>` : ''}${c.attr ? `<span class="attr">${ATTRS[c.attr].name}</span>` : ''}</div>
+    <div class="card-art">${c.icon || '🃏'}</div>
+    <div class="card-name">${c.name}</div>
+    <div class="card-formula">${cardFormula(c)}</div>
+    <div class="card-desc">${c.desc || ''}</div>
+    <div class="card-foot">${foot}${o.price != null ? `<span class="price">🪙${o.price}</span>` : ''}</div>
+  </div>`;
+}
+
+/** 手牌区：整个牌组 + 基础动作 */
+function viewHand({ ctx, sel = [], action = 'card', showBasic = false }) {
+  const order = { basic: 0, equip: 1, skill: 2, consumable: 3 };
+  const deck = G.player.deck.slice().sort((a, b) => (order[a.type] - order[b.type]) || a.name.localeCompare(b.name, 'zh'));
+  let html = '';
+  if (showBasic) {
+    const b = basicCard();
+    const v = canSelect(b, ctx);
+    html += viewCard(b, { action, uid: b.uid, selected: sel.includes(b.uid), disabled: !v.ok, reason: v.reason });
+  }
+  html += deck.map(c => {
+    const v = canSelect(c, ctx);
+    return viewCard(c, { action, uid: c.uid, selected: sel.includes(c.uid), disabled: !v.ok, reason: v.reason });
+  }).join('');
+  return html;
+}
+
+/** 合计骰子公式 + 期望 + 命中率 */
+function viewFormula(roll) {
+  if (!roll) return `<div class="hint">点选卡牌组合检定：最多 3 张攻击/技能卡 + 1 张修正卡；治疗卡单独使用。</div>`;
+  const chips = [];
+  const groups = [];
+  for (const d of roll.dice) {
+    const g = groups.find(x => x.label === d.label && x.sides === d.sides);
+    if (g) g.count++; else groups.push({ label: d.label, sides: d.sides, count: 1 });
+  }
+  for (const g of groups) chips.push(`<span class="fchip die">🎲 ${g.count}d${g.sides}<small>${g.label}</small></span>`);
+  for (const c of (roll.cards || [])) if (c.kind === 'mod') chips.push(`<span class="fchip mod">${c.icon || '🍀'} ${c.bonus}<small>${c.name}</small></span>`);
+  if (roll.attrKey) chips.push(`<span class="fchip attr">${ATTRS[roll.attrKey].icon} ${ATTRS[roll.attrKey].name} ${roll.attrBonus}<small>属性加值</small></span>`);
+  for (const m of (roll.mods || [])) chips.push(`<span class="fchip mod">${m.value > 0 ? '+' : ''}${m.value}<small>${m.label}</small></span>`);
+  const stats = [`合计期望 <b>${roll.expect.toFixed(1)}</b>`];
+  if (roll.dc != null) stats.push(`命中率 <b>${Math.round(roll.hitProb * 100)}%</b>`);
+  stats.push(`效果期望 <b>${roll.amountExpect.toFixed(1)}</b>`);
+  stats.push(`大成功率 <b>${Math.round(roll.critProb * 100)}%</b>`);
+  return `<div class="formula">${chips.join('<span class="plus">＋</span>') || '<span class="hint">（无骰子、无加值）</span>'}</div>
+    <div class="formula-stats">${stats.map(s => `<span>${s}</span>`).join('')}</div>`;
+}
+
+/** 骰子托盘 */
+function viewTray(roll, trayId = 'main') {
+  if (!roll) return `<div class="tray empty" id="tray-${trayId}">尚未掷骰</div>`;
+  const dice = roll.dice.map((d, i) => {
+    const val = roll.results ? roll.results[i] : '?';
+    const landed = roll.results ? 'landed' : 'rolling';
+    const crit = roll.results && roll.results[i] === d.sides ? 'crit' : '';
+    return `<div class="die-wrap"><div class="die s${d.sides} ${landed} ${crit}"><span class="face">${val}</span></div><span class="die-label">${d.label} d${d.sides}</span></div>`;
+  }).join('');
+  return `<div class="tray" id="tray-${trayId}">${dice || '<span class="hint">（这次检定没有骰子）</span>'}</div>`;
+}
+
+/** 掷骰结果：每颗骰子、合计、与 DC 对比、成功/失败反馈 */
+function viewVerdict(roll) {
+  if (!roll || !roll.res) return '';
+  const r = roll.res, v = roll.verdict;
+  const parts = roll.dice.map((d, i) => `<span class="dres ${roll.results[i] === d.sides ? 'crit' : ''}">${d.label} ${d.sides}面骰 <b>${roll.results[i]}</b>${roll.results[i] === d.sides ? ' ✨满点' : ''}</span>`);
+  let sum = `骰子合计 <b>${r.diceSum}</b>`;
+  if (roll.attrKey) sum += ` ＋ ${ATTRS[roll.attrKey].name} ${roll.attrBonus}`;
+  if (roll.checkFlat) sum += ` ＋ 加值 ${roll.checkFlat}`;
+  sum += ` ＝ <b class="big">${r.total}</b>`;
+  if (roll.dc != null) sum += `<span class="vs">vs DC ${roll.dc}</span>`;
+  let bar = '';
+  if (roll.dc != null) {
+    const max = Math.max(roll.dc * 1.4, r.total * 1.15, 1);
+    const pct = Math.min(100, r.total / max * 100);
+    const dcp = Math.min(100, roll.dc / max * 100);
+    bar = `<div class="dcbar"><div class="fill ${r.total >= roll.dc ? 'ok' : 'ng'}" style="width:${pct}%"></div>
+      <div class="mark" style="left:${dcp}%"><span>DC ${roll.dc}</span></div></div>`;
+  }
+  const verdict = v ? `<div class="verdict ${v.ok ? 'success' : 'fail'} ${v.crit ? 'crit' : ''}">${v.crit ? '✨ ' : ''}${v.title}<small>${v.detail || ''}</small></div>` : '';
+  return `<div class="result"><div class="dres-row">${parts.join('')}</div><div class="sum">${sum}</div>${bar}${verdict}</div>`;
+}
+
+/* —— 顶栏 —— */
+function viewHeader() {
+  const p = G.player;
+  const pct = clamp(Math.round(p.hp / p.maxHp * 100), 0, 100);
+  const attrs = ATTR_ORDER.map(k => `<span class="attr-chip" title="${ATTRS[k].name}">${ATTRS[k].icon}${ATTRS[k].name} <b>${p.attrs[k]}</b></span>`).join('');
+  const passives = p.passives.map(ps => `<span class="pill passive ${ps.cdLeft > 0 ? 'cd' : ''}" title="${ps.desc}">${ps.icon} ${ps.name}：${ps.cdLeft > 0 ? `冷却 ${ps.cdLeft}` : '就绪'}</span>`).join('');
+  return `<header class="topbar">
+    <div class="hero">
+      <div class="avatar">${p.icon}</div>
+      <div>
+        <div class="hero-name">${p.name}<span class="sub">${p.title}</span></div>
+        <div class="hpbar"><i style="width:${pct}%"></i><span>HP ${p.hp}/${p.maxHp}</span></div>
+      </div>
+    </div>
+    <div>${attrs}</div>
+    <div class="res">
+      ${passives}
+      <span class="pill">🪙 ${p.gold}</span>
+      <span class="pill">🃏 ${deckSize()}/${MAX_DECK}</span>
+      <span class="pill">🗺 第 ${G.pos.layer}/${MAP_LAYERS} 层</span>
+      <button class="btn small" data-act="deck">卡组</button>
+      <button class="btn small" data-act="rules">规则</button>
+    </div>
+  </header>`;
+}
+
+function viewLog() {
+  return `<aside class="log"><h4>📜 战报</h4><div class="log-list" id="log-list">
+    ${G.log.map(l => `<div class="log-item ${l.cls}">${l.text}</div>`).join('')}</div></aside>`;
+}
+
+/* —— 标题页 —— */
+function viewTitle() {
+  const race = RACES.catgirl;
+  return `<div class="title-screen"><div class="title-card">
+    <div class="logo">🎲</div>
+    <h1>骰卡物语</h1>
+    <p class="sub">卡牌构筑 × 骰子检定 的回合制 RPG</p>
+    <p class="lore">在剑与魔法的异种族百合世界里，<br>一切道具皆卡牌，一切随机皆骰子。</p>
+    <div class="hero-preview">${race.icon} ${race.name} · HP ${race.hp} · 敏捷 3 / 感知 2 / 魅力 2 / 其余 1</div>
+    <div class="actions">
+      <button class="btn primary big" data-act="start">开始冒险</button>
+      <button class="btn" data-act="rules">📖 规则说明</button>
+    </div>
+  </div></div>`;
+}
+
+/* —— 地图 —— */
+function viewMap() {
+  const m = G.map;
+  const W = 700, LH = 86, PAD = 44;
+  const H = m.layers.length * LH + PAD * 2;
+  const posOf = (node, count) => ({ x: Math.round(W / (count + 1) * (node.idx + 1)), y: H - PAD - node.layer * LH });
+  const cur = m.layers[G.pos.layer][G.pos.idx];
+  let lines = '', nodes = '';
+  for (const layer of m.layers) {
+    for (const node of layer) {
+      const p = posOf(node, layer.length);
+      for (const j of node.next) {
+        const nextLayer = m.layers[node.layer + 1];
+        const q = posOf(nextLayer[j], nextLayer.length);
+        const active = node.layer === G.pos.layer && node.idx === G.pos.idx;
+        const walked = node.done && nextLayer[j].done;
+        lines += `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" class="${active ? 'active' : ''} ${walked ? 'walked' : ''}"/>`;
+      }
+    }
+  }
+  for (const layer of m.layers) {
+    for (const node of layer) {
+      const p = posOf(node, layer.length);
+      const meta = NODE_TYPES[node.type];
+      const available = node.layer === G.pos.layer + 1 && cur.next.includes(node.idx);
+      const isCurrent = node.layer === G.pos.layer && node.idx === G.pos.idx;
+      const tip = meta.name + (node.enemy ? `：${ENEMIES[node.enemy].name}` : '') + (node.event ? `：${EVENTS[node.event].name}` : '');
+      nodes += `<button class="mapnode t-${node.type} ${available ? 'available' : ''} ${isCurrent ? 'current' : ''} ${node.done ? 'done' : ''}"
+        style="left:${p.x}px;top:${p.y}px" data-act="map-node" data-layer="${node.layer}" data-idx="${node.idx}"
+        ${available ? '' : 'disabled'} title="${tip}"><span class="ni">${meta.icon}</span><span class="nt">${meta.name}</span></button>`;
+    }
+  }
+  const legend = ['battle', 'elite', 'shop', 'event', 'camp', 'boss'].map(t => `<span>${NODE_TYPES[t].icon} ${NODE_TYPES[t].name}</span>`).join('');
+  return `<div class="map-wrap">
+    <div class="map" style="width:${W}px;height:${H}px">
+      <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${lines}</svg>
+      ${nodes}
+    </div>
+    <div class="map-legend">${legend}</div>
+  </div>`;
+}
+
+/* —— 敌人行为卡 —— */
+function viewBehaviorCard(c, role) {
+  const typeName = { attack: '攻击', charge: '蓄力', debuff: '减益', charm: '魅惑' }[c.type] || '行为';
+  let formula = '';
+  if (c.type === 'attack') formula = `${c.dice}${c.bonus ? `+${c.bonus}` : ''}`;
+  else if (c.type === 'charge') formula = `蓄力 +${c.bonus}`;
+  else if (c.type === 'charm') formula = `vs 意志 DC ${c.dc}`;
+  else formula = '减益';
+  const roleLabel = role === 'reveal' ? '本回合行动' : role === 'now' ? '即将行动' : '👁 预览';
+  return `<div class="bcard b-${c.type} ${role === 'now' ? 'now' : ''} ${role === 'reveal' ? 'reveal now' : ''}">
+    <div class="b-top"><span class="tag">${typeName}</span><span class="b-role">${roleLabel}</span></div>
+    <div class="b-name">${c.icon || ''} ${c.name}</div>
+    <div class="b-formula">${formula}</div>
+    <div class="b-desc">${c.desc || ''}</div>
+  </div>`;
+}
+
+/* —— 战斗画面 —— */
+function viewBattle() {
+  const b = G.battle, p = G.player, e = b.enemy;
+  const dodge = playerDodgeDC();
+  const dc = e.dc - (e.exposedTurns > 0 ? 2 : 0);
+  const ctx = battleCtx();
+  const selCards = b.sel.map(findCard).filter(Boolean);
+  const isHeal = selCards.some(c => c.kind === 'heal');
+  let roll = b.roll;
+  if (b.phase === 'player' && selCards.length && !b.rollLive) {   // 选牌时实时预览；掷骰/结算时显示实际结果
+    roll = isHeal ? buildHealCheck(selCards.find(c => c.kind === 'heal')) : buildAttackCheck(selCards);
+  }
+  const atkCount = selCards.filter(c => c.kind === 'attack').length;
+  const showCount = previewCount();
+  const intents = e.draw.slice(0, showCount);
+
+  // 玩家状态
+  const pChips = [];
+  if (b.player.atkBonus) pChips.push(`<span class="chip good">🐾 磨爪 +${b.player.atkBonus}</span>`);
+  if (b.player.atkPenalty) pChips.push(`<span class="chip bad">🧪 黏液 ${b.player.atkPenalty}</span>`);
+  if (b.player.noAttack) pChips.push(`<span class="chip bad">💗 被魅惑：无法攻击</span>`);
+  if (!pChips.length) pChips.push(`<span class="chip">状态正常</span>`);
+  const passives = p.passives.map(ps => `<span class="chip ${ps.cdLeft > 0 ? '' : 'good'}">${ps.icon} ${ps.name}：${ps.cdLeft > 0 ? `冷却 ${ps.cdLeft}` : '就绪'}</span>`).join('');
+
+  // 敌人状态
+  const eChips = [];
+  if (e.charge) eChips.push(`<span class="chip warn">⚡ 蓄力 +${e.charge}</span>`);
+  if (e.exposedTurns > 0) eChips.push(`<span class="chip good">🐺 破绽：防御 -2（${e.exposedTurns} 回合）</span>`);
+  if (e.charmed > 0) eChips.push(`<span class="chip good">💗 被魅惑：下回合无法行动</span>`);
+  if (!eChips.length) eChips.push(`<span class="chip">状态正常</span>`);
+
+  const ePct = clamp(Math.round(e.hp / e.maxHp * 100), 0, 100);
+  const pPct = clamp(Math.round(p.hp / p.maxHp * 100), 0, 100);
+  const revealHtml = b.reveal ? `<div class="intents"><div class="intents-title">敌人本回合翻出的行为卡</div><div class="intent-row">${viewBehaviorCard(b.reveal, 'reveal')}</div></div>` : '';
+  const intentHtml = intents.length
+    ? intents.map((c, i) => viewBehaviorCard(c, i === 0 ? 'now' : 'next')).join('')
+    : `<span class="hint">（牌堆已空，下回合重新洗牌）</span>`;
+
+  const playerTurn = b.phase === 'player' && !G.busy;
+  return `<div class="battle">
+    <div class="battle-top">
+      <div class="unit player">
+        <div class="unit-head"><div class="avatar big">${p.icon}</div>
+          <div><div class="u-name">${p.name}</div><div class="u-sub">${p.title}</div></div></div>
+        <div class="hpbar"><i style="width:${pPct}%"></i><span>HP ${p.hp}/${p.maxHp}</span></div>
+        <div class="u-stats"><span class="stat">💨 闪避 DC <b>${dodge}</b></span><span class="stat">🐾 感知 <b>${p.attrs.wis}</b>（预览 ${showCount} 张）</span></div>
+        <div class="statuses">${pChips.join('')}${passives}</div>
+      </div>
+      <div class="vs">VS<small>第 ${b.turn} 回合</small><small>${b.phase === 'player' ? '你的回合' : '敌人回合'}</small></div>
+      <div class="unit enemy">
+        <div class="unit-head"><div class="avatar big">${e.icon}</div>
+          <div><div class="u-name">${e.name} <span class="tier ${e.tier}">${TIER_LABEL[e.tier]}</span></div><div class="u-sub">${e.title}</div></div></div>
+        <div class="hpbar enemy"><i style="width:${ePct}%"></i><span>HP ${e.hp}/${e.maxHp}</span></div>
+        <div class="u-stats"><span class="stat">🛡️ 防御 DC <b>${dc}</b></span><span class="stat">💪 ${e.attr.name} +${e.attr.value}</span></div>
+        <div class="statuses">${eChips.join('')}</div>
+        ${revealHtml}
+        <div class="intents">
+          <div class="intents-title">👁 敌人行为牌堆（每回合翻一张）· 感知 ${p.attrs.wis} → 可预览 ${showCount} 张</div>
+          <div class="intent-row">${intentHtml}</div>
+          <div class="pile">牌堆剩余 ${e.draw.length} 张 · 已翻出 ${e.discard.length} 张</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="check-panel">
+      <div class="check-title">${roll ? roll.title : '🎲 检定区'}
+        <span class="limit">本回合：攻击/技能卡 ${atkCount}/3 · 治疗 ${b.healDone ? 1 : 0}/1${b.attackDone ? ' · 攻击已执行' : ''}</span></div>
+      ${viewFormula(roll)}
+      ${viewTray(roll, 'main')}
+      ${viewVerdict(roll)}
+      <div class="actions" style="margin-top:10px">
+        <button class="btn primary" data-act="roll-attack" ${playerTurn && !isHeal && atkCount > 0 ? '' : 'disabled'}>🎲 掷骰攻击</button>
+        <button class="btn primary" data-act="roll-heal" ${playerTurn && isHeal ? '' : 'disabled'}>💚 掷骰治疗</button>
+        <button class="btn" data-act="end-turn" ${playerTurn ? '' : 'disabled'}>结束回合 ⏭</button>
+      </div>
+    </div>
+
+    <div class="hand-title">手牌（点击选中 / 取消；装备与技能提供骰子，消耗品有次数，修正卡只加检定）</div>
+    <div class="hand">${viewHand({ ctx, sel: b.sel, action: 'card', showBasic: true })}</div>
+  </div>`;
+}
+
+/* —— 事件画面 —— */
+function viewEvent() {
+  const ge = G.event, ev = EVENTS[ge.id];
+  const selCards = ge.sel.map(findCard).filter(Boolean);
+  const roll = ge.roll || (selCards.length ? buildEventCheck(selCards) : null);
+  const done = ge.phase === 'done';
+  return `<div class="panel">
+    <div class="panel-head"><span class="p-icon">${ev.icon}</span><div><h2>${ev.name}</h2><div class="p-sub">${ev.check.label}</div></div></div>
+    <p class="story">${ev.text}</p>
+    <div class="check-panel">
+      <div class="check-title">${roll ? roll.title : `🎲 ${ATTRS[ev.check.attr].name}检定 · 目标 DC ${ev.check.dc}`}</div>
+      ${viewFormula(roll)}
+      ${viewTray(roll, 'main')}
+      ${viewVerdict(roll)}
+    </div>
+    ${done
+      ? `<div class="outcome"><p>${ge.outcome.text}</p><ul>${ge.notes.map(n => `<li>${n}</li>`).join('')}</ul>
+         <button class="btn primary" data-act="event-continue">继续前进</button></div>`
+      : `<div class="hand-title">选择带入检定的卡牌（最多 3 张攻击/技能卡 + 1 张修正卡；治疗卡不可用）</div>
+         <div class="hand">${viewHand({ ctx: eventCtx(), sel: ge.sel, action: 'event-card' })}</div>
+         <div class="actions" style="margin-top:12px"><button class="btn primary" data-act="event-roll">🎲 掷骰检定</button></div>`}
+  </div>`;
+}
+
+/* —— 商店画面 —— */
+function viewShop() {
+  const s = G.shop, p = G.player;
+  const items = s.items.map((it, i) => {
+    const c = makeCard(it.id);
+    const cant = p.gold < it.price;
+    return `<div class="shop-item">${viewCard(c, { disabled: it.sold, price: it.price })}
+      <button class="btn small ${it.sold ? '' : 'primary'}" data-act="shop-buy" data-i="${i}" ${it.sold || cant ? 'disabled' : ''}>${it.sold ? '已售出' : `购买 🪙${it.price}`}</button></div>`;
+  }).join('');
+  const deck = p.deck.map(c => `<div class="mini-row">${viewCard(c, { small: true })}
+      <button class="btn tiny" data-act="shop-remove" data-uid="${c.uid}" ${p.gold < SHOP_REMOVE_PRICE || p.deck.length <= 3 ? 'disabled' : ''}>移除 🪙${SHOP_REMOVE_PRICE}</button></div>`).join('');
+  return `<div class="panel">
+    <div class="panel-head"><span class="p-icon">🪙</span><div><h2>小商店</h2><div class="p-sub">金币 ${p.gold} · 牌组 ${deckSize()}/${MAX_DECK}</div></div></div>
+    <div class="shop-items">${items}</div>
+    <h3 style="text-align:center;margin-top:8px">精简牌组（移除一张卡牌，${SHOP_REMOVE_PRICE} 金币）</h3>
+    <div class="hand">${deck}</div>
+    <div class="actions" style="margin-top:14px"><button class="btn primary" data-act="leave">离开商店</button></div>
+  </div>`;
+}
+
+/* —— 营地画面 —— */
+function viewCamp() {
+  const c = G.camp;
+  return `<div class="panel">
+    <div class="panel-head"><span class="p-icon">⛺</span><div><h2>营地</h2><div class="p-sub">篝火噼啪作响，选择如何度过这一夜</div></div></div>
+    <div class="check-panel">
+      <div class="check-title">${c.roll ? c.roll.title : '🎲 检定区'}</div>
+      ${viewFormula(c.roll)}
+      ${viewTray(c.roll, 'main')}
+      ${viewVerdict(c.roll)}
+    </div>
+    ${c.done
+      ? `<div class="outcome"><p>${c.text}</p><button class="btn primary" data-act="leave">继续前进</button></div>`
+      : `<div class="camp-options">
+          <div class="camp-opt" data-act="camp-rest"><div class="ci">💤</div><h3>休整</h3><p>回复 6+1d4 生命（幅度检定，大成功额外 +2）</p></div>
+          <div class="camp-opt" data-act="camp-sharpen"><div class="ci">🐾</div><h3>磨爪</h3><p>下一场战斗的首回合攻击检定 +3</p></div>
+        </div>`}
+  </div>`;
+}
+
+/* —— 战利品画面 —— */
+function viewReward() {
+  const r = G.reward;
+  const opts = r.options.map(id => viewCard(makeCard(id), { action: 'reward-pick', id, selected: r.picked === id, disabled: !!r.picked && r.picked !== id })).join('');
+  return `<div class="panel">
+    <div class="panel-head"><span class="p-icon">🎁</span><div><h2>战利品</h2><div class="p-sub">击败 ${r.enemyName} —— 缴获的行为卡三选一</div></div></div>
+    <div class="reward-gold">🪙 +${r.gold}</div>
+    <div class="hand">${opts}</div>
+    <div class="actions" style="margin-top:14px">
+      <button class="btn primary" data-act="leave">${r.picked ? '继续前进' : '放弃战利品，继续前进'}</button>
+    </div>
+  </div>`;
+}
+
+/* —— 牌组已满：替换 —— */
+function viewReplace() {
+  const rp = G.replace;
+  const deck = G.player.deck.map(c => viewCard(c, { action: 'replace-pick', uid: c.uid })).join('');
+  return `<div class="panel">
+    <div class="panel-head"><span class="p-icon">🔄</span><div><h2>牌组已满（${MAX_DECK} 张）</h2><div class="p-sub">选择一张卡牌移除，以换取新卡</div></div></div>
+    <div class="newcard">${viewCard(makeCard(rp.cardId))}</div>
+    <div class="hand">${deck}</div>
+    <div class="actions" style="margin-top:14px"><button class="btn" data-act="replace-skip">放弃新卡</button></div>
+  </div>`;
+}
+
+/* —— 结局 —— */
+function viewEnding() {
+  const win = G.ending.win, s = G.stats;
+  const boxes = [['回合数', s.turns], ['击败敌人', s.kills], ['检定次数', s.checks], ['掷骰颗数', s.rolls], ['大成功', s.crits], ['探索节点', s.nodes]]
+    .map(([k, v]) => `<div class="stat-box"><b>${v}</b><span>${k}</span></div>`).join('');
+  return `<div class="panel ending ${win ? 'win' : 'lose'}">
+    <div class="big-emoji">${win ? '🏆' : '💀'}</div>
+    <h2>${win ? '通关！骰子女神为你加冕' : '冒险中止'}</h2>
+    <p>${win ? '你击败了龙娘·绯炎，旅途圆满结束。' : '猫娘倒在了旅途中……但骰子还会再转。'}</p>
+    <div class="stats-grid">${boxes}</div>
+    <button class="btn primary big" data-act="start">再来一局</button>
+  </div>`;
+}
+
+function viewStage() {
+  switch (G.screen) {
+    case 'map': return viewMap();
+    case 'battle': return viewBattle();
+    case 'event': return viewEvent();
+    case 'shop': return viewShop();
+    case 'camp': return viewCamp();
+    case 'reward': return viewReward();
+    case 'replace': return viewReplace();
+    case 'ending': return viewEnding();
+    default: return viewMap();
+  }
+}
+
+/* —— 弹窗 —— */
+const RULES_HTML = `
+  <h3>🎲 核心规则</h3>
+  <ul>
+    <li><b>卡牌即骰子</b>：检定时点选卡牌组合，每张卡提供骰子（如 <code>1d4</code>）或固定加值（<code>+1</code>）。所有骰子合计 ＋ 属性加值，对抗目标值 DC。</li>
+    <li><b>对抗检定</b>（有 DC）：攻击、事件、砍价。合计 ≥ DC 即成功。</li>
+    <li><b>幅度检定</b>（无 DC）：伤害、治疗。骰子决定效果大小，不会失败。</li>
+    <li><b>大成功</b>：任意一颗骰子掷出满点 → 攻击暴击（伤害 ×2）、治疗额外 +2、事件追加奖励。</li>
+    <li><b>属性加值</b>：每次检定只加一次，取所选卡牌中你最高的那个属性（事件检定由事件指定属性）。</li>
+  </ul>
+  <h3>🃏 三类卡牌</h3>
+  <ul>
+    <li><b>装备</b>（蓝）：永久存在，无限次提供骰子。</li>
+    <li><b>消耗品</b>（绿）：有使用次数，用完从卡组移除。修正卡只加检定、不加伤害。</li>
+    <li><b>技能卡</b>（粉）：永不消失，使用后进入冷却；检定落空会进入更长冷却。</li>
+  </ul>
+  <h3>⚔️ 战斗</h3>
+  <ul>
+    <li>每回合最多打出 <b>3 张攻击/技能卡 ＋ 1 张修正卡</b>（合成一次攻击检定），以及 <b>1 张治疗卡</b>。</li>
+    <li>敌人每回合从行为牌堆翻一张执行；感知越高，可预览的下一张越多。</li>
+    <li>你的闪避 DC = 6 ＋ 敏捷；敌人攻击合计 ≥ 闪避 DC 才命中。</li>
+  </ul>
+  <h3>🗺 地图</h3>
+  <ul><li>分支随机生成：战斗、精英、商店、事件、营地，第七层是首领。只能沿连线前进。</li></ul>`;
+
+function viewModal() {
+  const m = G.modal;
+  if (!m) return '';
+  if (m.type === 'rules') {
+    return `<div class="modal-mask"><div class="modal rules"><h3>📖 规则说明</h3>${RULES_HTML}
+      <div class="actions" style="margin-top:14px"><button class="btn primary" data-act="close-modal">明白了</button></div></div></div>`;
+  }
+  if (m.type === 'deck') {
+    const cards = G.player.deck.map(c => viewCard(c, { small: true })).join('');
+    return `<div class="modal-mask"><div class="modal"><h3>🃏 我的牌组（${deckSize()}/${MAX_DECK}）</h3>
+      <div class="hand">${cards}</div>
+      <div class="actions" style="margin-top:14px"><button class="btn primary" data-act="close-modal">关闭</button></div></div></div>`;
+  }
+  if (m.type === 'check') {
+    const selCards = m.sel.map(findCard).filter(Boolean);
+    let roll = m.roll;
+    if (!roll && selCards.length) {
+      roll = buildCheck({ cards: selCards, attrKey: m.attr, attrBonus: G.player.attrs[m.attr], baseDice: m.baseDice, dc: m.dc });
+      roll.title = `${m.title} · 目标 DC ${m.dc}`;
+    }
+    return `<div class="modal-mask"><div class="modal">
+      <h3>${m.title}</h3><p class="modal-desc">${m.desc}</p>
+      <div class="check-panel">
+        <div class="check-title">${roll ? roll.title : `🎲 检定 · 目标 DC ${m.dc}`}</div>
+        ${viewFormula(roll)}
+        ${viewTray(roll, 'modal')}
+        ${viewVerdict(roll)}
+      </div>
+      ${m.rolled
+        ? `<div class="actions"><button class="btn primary" data-act="modal-continue">继续</button></div>`
+        : `<div class="hand-title">可出牌抵抗（最多 3 张攻击/技能卡 + 1 张修正卡）</div>
+           <div class="hand">${viewHand({ ctx: modalCtx(), sel: m.sel, action: 'modal-card' })}</div>
+           <div class="actions" style="margin-top:12px"><button class="btn primary" data-act="modal-roll">🎲 掷骰抵抗</button></div>`}
+    </div></div>`;
+  }
+  return '';
+}
+
+/** 总渲染入口 */
+function render() {
+  const app = document.getElementById('app');
+  if (!app) return;
+  if (!G || G.screen === 'title') {
+    app.innerHTML = viewTitle() + (G && G.modal ? viewModal() : '');
+    return;
+  }
+  app.innerHTML = viewHeader()
+    + `<main class="layout"><section class="stage">${viewStage()}</section>${viewLog()}</main>`
+    + viewModal()
+    + (G.toast ? `<div class="toast">${G.toast}</div>` : '');
+  const list = document.getElementById('log-list');
+  if (list) list.scrollTop = list.scrollHeight;
+}
+
+/* ============ 10. 主流程与事件绑定 ============ */
+const ACTIONS = {
+  'start': () => newGame(),
+  'rules': () => { G.modal = { type: 'rules' }; render(); },
+  'deck': () => { G.modal = { type: 'deck' }; render(); },
+  'close-modal': () => { G.modal = null; render(); },
+  'map-node': el => enterNode(+el.dataset.layer, +el.dataset.idx),
+
+  // 战斗
+  'card': el => { toggleSelect(el.dataset.uid, battleCtx()); if (G.battle) G.battle.rollLive = false; render(); },
+  'roll-attack': () => doAttack(),
+  'roll-heal': () => doHeal(),
+  'end-turn': () => endTurn(),
+
+  // 事件 / 商店 / 营地 / 奖励
+  'event-card': el => { toggleSelect(el.dataset.uid, eventCtx()); render(); },
+  'event-roll': () => eventRoll(),
+  'event-continue': () => leaveNode(),
+  'shop-buy': el => buyItem(+el.dataset.i),
+  'shop-remove': el => shopRemove(el.dataset.uid),
+  'camp-rest': () => campRest(),
+  'camp-sharpen': () => campSharpen(),
+  'reward-pick': el => rewardPick(el.dataset.id),
+  'replace-pick': el => replacePick(el.dataset.uid),
+  'replace-skip': () => { G.replace = null; G.screen = 'map'; render(); },
+  'leave': () => leaveNode(),
+
+  // 防御检定弹窗
+  'modal-card': el => { toggleSelect(el.dataset.uid, modalCtx()); render(); },
+  'modal-roll': () => modalRoll(),
+  'modal-continue': () => modalContinue(),
+};
+
+document.getElementById('app').addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  const fn = ACTIONS[el.dataset.act];
+  if (fn) fn(el);
+});
+
+/* 启动 */
+G = createState();
+render();
+</script>
+</body>
+</html>
