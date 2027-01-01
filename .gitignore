@@ -16,5 +16,9 @@ desktop.ini
 *.log
 *.tmp
 
+# 立绘生成原始大图（仅保留压缩后的 assets/portraits/*.webp）
+assets/portraits/raw/
+
 # WorkBuddy 本地工作数据（项目日志、缓存等）
 .workbuddy/
+*.miora
