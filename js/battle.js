@@ -141,7 +141,8 @@ function applyCardEffects(cards, e) {
 /** 攻击检定：属性加值取所选卡牌中玩家最高的那个属性（每次检定只加一次） */
 function bestAttr(cards) {
   let best = 'str', bv = -1;
-  for (const c of cards) if (c.attr && G.player.attrs[c.attr] > bv) { bv = G.player.attrs[c.attr]; best = c.attr; }
+  // 修正卡视为全部属性（attr='all'），只加检定、不参与「最高属性」选择
+  for (const c of cards) if (c.attr && c.attr !== ATTR_ALL && G.player.attrs[c.attr] > bv) { bv = G.player.attrs[c.attr]; best = c.attr; }
   return best;
 }
 function buildAttackCheck(cards) {
@@ -166,9 +167,10 @@ function buildCharmCheck(cards) {
   return roll;
 }
 function buildHealCheck(card) {
-  const roll = buildCheck({ cards: [card] });       // 幅度检定：无 DC，不加属性
+  // 治疗卡归属体质属性，但仍走幅度检定：无 DC，不加属性加值
+  const roll = buildCheck({ cards: [card] });
   roll.kind = 'heal';
-  roll.title = '💚 治疗 · 幅度检定（无 DC）';
+  roll.title = '💚 治疗 · 体质属性 · 幅度检定（无 DC，不加属性加值）';
   return roll;
 }
 /** 伤害幅度检定（第 2 阶段）：只掷骰子 + 固定加值，不含属性与修正卡；extraFlat 用于蓄力等额外伤害 */
@@ -297,8 +299,8 @@ async function doHeal() {
   render();
   const res = await showDice(roll, {
     mode: 'heal',
-    title: '💚 治疗 · 幅度检定',
-    subtitle: `【${card.name}】无 DC：骰子合计 + 固定加值 = 回复量（满点大成功额外 +2）`,
+    title: '💚 治疗 · 体质属性 · 幅度检定',
+    subtitle: `【${card.name}】无 DC：骰子合计 + 固定加值 = 回复量（满点大成功额外 +2；幅度检定不加体质加值、不吃修正卡）`,
     stamps: { success: '💚 治疗完成', crit: '✨ 大成功！额外 +2' },
     detail: r => `回复 ${r.final} 点生命`,
     continueLabel: '接受治疗',
@@ -487,13 +489,14 @@ function winBattle() {
   G.player.gold += gold;
   G.battle = null;
   if (def.tier === 'boss') { G.screen = 'ending'; G.ending = { win: true }; render(); return; }
-  // 战利品：2 张缴获的行为卡 + 1 张通用卡（精英额外再给 1 张稀有，且可从 4 张中选 2 张）
+  // 战利品：敌人池 2 张（消耗品 / 装备）+ 通用池 1 张（无技能）；普通敌人不掉技能
   const opts = shuffle(def.loot || []).slice(0, 2);
   const extra = shuffle(GENERIC_LOOT.filter(id => !opts.includes(id)))[0];
   if (extra) opts.push(extra);
+  // 精英第 4 张：小概率出技能（通用技能 + 当前角色专属技能），否则出稀有消耗品 / 装备
   if (def.tier === 'elite') {
-    const elitePool = Array.from(new Set(RARE_LOOT.concat(def.loot || [])));
-    const rare = shuffle(elitePool.filter(id => !opts.includes(id)))[0];
+    const pool = Math.random() < ELITE_SKILL_CHANCE ? rewardSkillPool(G.race) : ELITE_RARE_LOOT;
+    const rare = shuffle(pool.filter(id => !opts.includes(id)))[0];
     if (rare) opts.push(rare);
   }
   const options = shuffle(Array.from(new Set(opts)));

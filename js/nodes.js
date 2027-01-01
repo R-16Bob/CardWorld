@@ -58,7 +58,9 @@ async function eventRoll() {
 function startShop() {
   const heals = shuffle(SHOP_POOL.filter(id => CARD_DB[id].kind === 'heal'));
   const others = shuffle(SHOP_POOL.filter(id => CARD_DB[id].kind !== 'heal'));
-  const ids = [heals[0]].concat(others.slice(0, 4));
+  // 技能（通用 + 当前角色专属）固定占 1 格；其余为治疗 1 格 + 装备 / 消耗品 3 格
+  const skill = pick(rewardSkillPool(G.race));
+  const ids = [heals[0], skill].concat(others.slice(0, 3));
   G.shop = { items: ids.map(id => ({ id, price: CARD_DB[id].price, sold: false })) };
   G.screen = 'shop';
   log('🪙 你来到一家小商店。', 'sys');
@@ -77,6 +79,7 @@ function shopSell(uid) {
   if (!G.shop) return;
   if (deckSize() <= 3) { toast('牌组至少保留 3 张卡'); return; }
   const c = findCard(uid); if (!c) return;
+  if (c.exclusive) { toast('专属技能无法出售'); return; }
   const price = sellPrice(c);
   if (price <= 0) { toast('这张卡无法出售'); return; }
   removeCardFromDeck(uid);
@@ -97,7 +100,7 @@ async function campRest() {
   if (G.busy || c.done) return;
   const roll = buildCheck({ cards: [], baseDice: '1d4', baseFlat: 6 });   // 6+1d4 幅度检定
   roll.kind = 'heal';
-  roll.title = '⛺ 休整 · 幅度检定 6+1d4';
+  roll.title = '⛺ 休整 · 幅度检定 6+1d4（不加属性）';
   G.busy = true; c.roll = roll; roll.phase = 'rolling';
   render();
   const res = await showDice(roll, {

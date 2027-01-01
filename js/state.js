@@ -7,12 +7,14 @@ let UID = 1;           // 卡牌实例 id 计数器
 function makeCard(id) {
   const t = CARD_DB[id];
   if (!t) { console.warn('未知卡牌：', id); return null; }
-  return Object.assign({ uid: 'c' + (UID++), id }, t, {
+  const card = Object.assign({ uid: 'c' + (UID++), id }, t, {
     uses: t.uses != null ? t.uses : null,
     maxUses: t.uses != null ? t.uses : null,
     cd: t.cd || 0,
     cdLeft: 0,
   });
+  if (card.type === 'equip') card.equipped = false;
+  return card;
 }
 /** 基础动作：不占牌组、无限次的保底攻击 */
 function basicCard() {
@@ -24,7 +26,17 @@ function findCard(uid) {
   return G.player.deck.find(c => c.uid === uid) || null;
 }
 function deckSize() { return G.player.deck.length; }
-function addCardToDeck(id) { const c = makeCard(id); if (c) G.player.deck.push(c); return c; }
+/** 已装备的装备卡（只有它们会进入检定与战斗手牌） */
+function equippedCards() { return G.player.deck.filter(c => c.type === 'equip' && c.equipped); }
+function equippedCount() { return equippedCards().length; }
+/** 获得卡牌并放入牌组：装备在空槽时自动装备 */
+function addCardToDeck(id) {
+  const c = makeCard(id);
+  if (!c) return c;
+  if (c.type === 'equip' && equippedCount() < EQUIP_SLOTS) c.equipped = true;
+  G.player.deck.push(c);
+  return c;
+}
 function removeCardFromDeck(uid) {
   const i = G.player.deck.findIndex(c => c.uid === uid);
   if (i >= 0) G.player.deck.splice(i, 1);
@@ -32,9 +44,30 @@ function removeCardFromDeck(uid) {
 /** 获得新卡：牌组无张数上限，直接加入 */
 function gainCard(cardId) { addCardToDeck(cardId); return true; }
 
-/** 卡牌出售价：原价 50%（向下取整，最低 1 金币） */
+/** 当前是否处于检定 / 战斗，不能调整装备 */
+function equipLocked() {
+  return !!(G && (G.screen === 'battle' || G.screen === 'event' || (G.modal && G.modal.type === 'check')));
+}
+/** 在卡组页面装备 / 卸下装备（检定与战斗中禁止调整） */
+function toggleEquip(uid) {
+  if (!G || !G.player) return;
+  if (equipLocked()) { toast('检定与战斗中不能调整装备'); return; }
+  const c = findCard(uid);
+  if (!c || c.type !== 'equip') return;
+  if (c.equipped) {
+    c.equipped = false;
+    log(`🔵 卸下【${c.name}】。`, 'info');
+  } else {
+    if (equippedCount() >= EQUIP_SLOTS) { toast(`装备栏已满（最多 ${EQUIP_SLOTS} 件），先卸下一件`); return; }
+    c.equipped = true;
+    log(`🔵 装备【${c.name}】。`, 'info');
+  }
+  render();
+}
+
+/** 卡牌出售价：原价 50%（向下取整，最低 1 金币）；专属技能不可出售 */
 function sellPrice(card) {
-  if (!card || card.type === 'basic') return 0;
+  if (!card || card.type === 'basic' || card.exclusive) return 0;
   return Math.max(1, Math.floor((card.price || 0) * SELL_RATE));
 }
 

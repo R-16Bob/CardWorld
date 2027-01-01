@@ -26,6 +26,7 @@
 .type-basic .tag{background:#8d86a3}
 .ktag{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:#f4eefb;color:var(--ink-soft)}
 .attr{margin-left:auto;font-size:11px;font-weight:800;color:var(--violet)}
+.attr.all{margin-left:auto;font-size:11px;font-weight:800;color:#1c6fb8;background:#eef7ff;border:1px solid #cfe6ff;border-radius:999px;padding:0 6px}
 .card-art{font-size:34px;text-align:center;line-height:1.2;margin:2px 0}
 .card-name{font-weight:800;font-size:14px;text-align:center}
 .card-formula{text-align:center;font-weight:800;font-size:15px;color:var(--violet);
@@ -35,6 +36,11 @@
 .uses{color:var(--ink-soft)}
 .uses.cooling{color:var(--red)}
 .price{color:var(--gold)}
+.ktag.ex{background:#eef7ff;color:#1c6fb8;border:1px solid #cfe6ff}
+.card.equipped{border-color:var(--sky);box-shadow:0 0 0 3px #e3f3ff,var(--shadow)}
+.uses.eq-on{color:#1c6fb8}
+.deck-cell{display:flex;flex-direction:column;align-items:center;gap:5px}
+.deck-equip-note{font-size:12.5px;font-weight:700;color:var(--ink-soft);background:#f7f4ff;border:1.5px dashed var(--line);border-radius:10px;padding:7px 11px;margin:6px 0 2px}
 
 /* ---------- 战斗 ---------- */
 .battle-top{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:start;margin-bottom:12px}

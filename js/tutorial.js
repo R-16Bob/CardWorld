@@ -21,7 +21,7 @@ const TUT_HOTSPOTS = [
   { k: 'header', icon: '🐱', name: '顶栏：属性与资源', text: `这里显示主角猫娘的 HP ${RACES.catgirl.hp}/${RACES.catgirl.hp}、六属性（力量1 / 敏捷3 / 体质1 / 智力1 / 感知2 / 魅力2）、被动「九命」、金币 20、牌组 6 张与当前层数。点击「卡组」可随时查看全部卡牌，「规则」可看速查表。` },
   { k: 'map', icon: '🗺️', name: '分支地图', text: '共 7 层，只能沿连线走向下一层闪烁的节点。第 1~6 层随机出现战斗、精英、商店、事件、营地，第 7 层固定是首领「龙娘·绯炎」。把鼠标悬停在节点上可看到具体内容。' },
   { k: 'check', icon: '🎲', name: '检定区', text: '游戏的核心：点选手牌后，这里实时显示骰子公式、合计期望（含满点加值）、精确命中率与暴击率、效果期望；掷骰后显示每颗骰子点数、合计与 DC 对比条。' },
-  { k: 'hand', icon: '🃏', name: '手牌区', text: '你的整副牌组都在这里，点击选中/取消。蓝色是永久装备、绿色是消耗品（有次数）、粉色是技能卡（有冷却）、灰色「徒手攻击」是无限次保底动作。' },
+  { k: 'hand', icon: '🃏', name: '手牌区', text: '这里是你当前能打出的手牌：蓝色是已装备的装备（最多 2 件，未装备的不会出现）、绿色是全部消耗品（有次数）、粉色是全部技能卡（有冷却、无携带上限）、灰色「徒手攻击」是无限次保底动作。装备可在顶栏「卡组」页调整。' },
   { k: 'log', icon: '📜', name: '战报', text: '按时间记录每次检定与结算，包括骰子结果、伤害、冷却与状态变化。卡住时翻翻战报，能看清失败原因。' },
   { k: 'intent', icon: '👁️', name: '敌人行为牌堆', text: '战斗时敌人每回合翻一张行为卡执行。感知 2 → 可预览 1 + ⌊2/2⌋ = 2 张；提前看到「蓄力」就该考虑防守或爆发。' },
 ];
@@ -66,7 +66,7 @@ const TUT_SCENARIOS = [
   {
     k: 'shop', icon: '🪙', title: '去商店（🪙）',
     verdict: '金币 25，定位是「补强」而不是「保命」。',
-    body: '牌组 8 张且没有张数上限：绷带 24 金币（1+1d4 治疗 ×3）、幸运金币 18 金币（+3 一次性保底）都在预算内；不需要的旧卡还能在商店按原价 50% 出售换钱（至少保留 3 张）。若没有治疗压力，可买幸运金币为精英战攒保底，或将多余卡牌出售。',
+    body: '牌组 8 张且没有张数上限：绷带 24 金币（1+1d4 治疗 ×3）、幸运金币 18 金币（+3 一次性保底）都在预算内；商店还固定出售 1 张技能（通用技能或你的专属技能）。不需要的旧卡可按原价 50% 出售换钱（至少保留 3 张）。若没有治疗压力，可买幸运金币为精英战攒保底，或把多余卡牌出售。',
   },
   {
     k: 'elite', icon: '💀', title: '硬闯精英（💀 蛛娘·夜歌）',
@@ -349,7 +349,7 @@ function viewTutStep1() {
   const cards = TUT_CARD_EXAMPLES.map(x => viewCard(T.comboDeck.find(c => c.id === x.id) || makeCard(x.id), {
     action: 'tut-inspect', id: x.id, selected: T.inspect === x.id, small: true,
   })).join('');
-  const kindText = { equip: '永久装备：无限次使用，稳定提供骰子', consumable: '消耗品：有使用次数，用完从卡组移除', skill: '技能卡：永不消失，但使用后进入回合冷却' }[def.type];
+  const kindText = { equip: '永久装备：无限次使用，稳定提供骰子（同时最多装备 2 件）', consumable: '消耗品：有使用次数，用完从卡组移除', skill: '技能卡：永不消失，但使用后进入回合冷却（无携带上限，数量稀少）' }[def.type];
   return `<h3>🃏 卡牌即骰子</h3>
     <p class="tut-lead">游戏里没有"攻击力"这种固定数字：每张卡要么提供骰子（如 <span class="tut-code">1d4</span>），要么提供固定加值（如 <span class="tut-code">+1</span>）。</p>
     <div class="tut-task ${T.inspect ? 'ok' : ''}"><span class="tick">👉</span>练习：点击下列 4 张真实初始卡，查看骰子拆解（当前查看：<b>${def.name}</b>）。</div>
@@ -357,7 +357,7 @@ function viewTutStep1() {
     <div class="tut-card"><h4>🔍 ${def.icon} ${def.name} 的拆解</h4>
       <div class="tut-grid">
         <div class="tut-kv">卡牌类型<b>${TYPE_LABEL[def.type]} · ${kindText}</b></div>
-        <div class="tut-kv">用途分类<b>${KIND_LABEL[def.kind]}${def.attr ? ' · ' + ATTRS[def.attr].name : ''}</b></div>
+        <div class="tut-kv">用途分类<b>${KIND_LABEL[def.kind]}${def.attr && attrInfo(def.attr) ? ' · ' + attrInfo(def.attr).name : ''}</b></div>
         <div class="tut-kv">公式<b><span class="tut-code">${cardFormula(def)}</span></b></div>
         <div class="tut-kv">骰子期望<b>${expect.toFixed(1)} 点</b></div>
         <div class="tut-kv">掷出满点（大成功）概率<b>${Math.round(crit * 100)}%</b>（每颗满点骰让合计 +1）</div>
@@ -366,9 +366,9 @@ function viewTutStep1() {
       <p class="tut-hint">${def.desc}</p>
     </div>
     <table class="tut-table"><tr><th>颜色 / 类型</th><th>特点</th><th>初始例子</th></tr>
-      <tr><td>🔵 装备 equip</td><td>永久提供骰子，无代价</td><td>豹爪靴 1d4、小刀 1d2</td></tr>
-      <tr><td>🟢 消耗品 consumable</td><td>有次数，用完从卡组消失；修正卡只加检定、不加伤害</td><td>幸运符 +1×3、飞镖 1d6×5、药水 1+1d2×2</td></tr>
-      <tr><td>🩷 技能 skill</td><td>永不消失，使用后冷却；落空额外 +2 冷却</td><td>猫爪连击 2d4，冷却 3</td></tr>
+      <tr><td>🔵 装备 equip</td><td>永久提供骰子，无代价；同时最多装备 2 件，只有已装备的会进入手牌</td><td>豹爪靴 1d4、小刀 1d2</td></tr>
+      <tr><td>🟢 消耗品 consumable</td><td>有次数，用完从卡组消失；攻击卡按自身属性，治疗卡归<b>体质</b>，修正卡视为<b>全部属性</b>（只加检定、不加伤害）</td><td>幸运符 +1×3、飞镖 1d6×5、药水 1+1d2×2</td></tr>
+      <tr><td>🩷 技能 skill</td><td>永不消失，使用后冷却；落空额外 +2 冷却；无携带上限，但普通敌人不掉，只能从精英专属奖励 / 商店获得</td><td>猫爪连击 2d4（猫娘专属）、疾风连刺 3d2（通用）</td></tr>
     </table>
     <div class="tut-callout warn"><b>为什么「小刀 1d2」值得留？</b> 期望只有 1.5，但任一骰子掷出满点就算大成功：<span class="tut-code">1d2</span> 满点率 50%，而 <span class="tut-code">1d4</span> 只有 25%。低面数骰子更常让命中检定凑上满点加值，也更容易暴击（命中且满点 → 伤害 ×1.5）。</div>`;
 }
@@ -470,7 +470,7 @@ function viewTutStep4() {
     ? buildCheck({ cards, attrKey: 'dex', attrBonus: 3, dc: 8 })
     : buildCheck({ cards });
   if (isAtk) { roll.title = '⚔️ 攻击检定 vs DC 8（对抗检定）'; roll.kind = 'attack'; }
-  else { roll.title = '💚 治疗 · 幅度检定（无 DC）'; roll.kind = 'heal'; }
+  else { roll.title = '💚 治疗 · 体质属性 · 幅度检定（无 DC）'; roll.kind = 'heal'; }
   return `<h3>⚖️ 两类检定：对抗 vs 幅度</h3>
     <p class="tut-lead">游戏里所有随机判定只分两类。切换标签对比它们的公式，注意属性加值与修正卡什么时候生效。</p>
     <div class="tut-tabs">
@@ -485,7 +485,7 @@ function viewTutStep4() {
       <div class="tut-callout warn">结论：修正卡提高的是「命中率」，不是「伤害」。想打更疼，要多叠骰子或靠暴击。</div></div>`
       : `<div class="tut-card"><h4>幅度检定：骰子决定效果大小，不会失败</h4>
       <p>例子：<b>药水 1+1d2</b>，回复 <span class="tut-code">1 + 1d2</span> = 2~3 点，期望 <b>2.5</b>；掷出 1d2 满点（2）时大成功，额外 +2 → 回复 <b>5</b> 点。</p>
-      <p><b>不加属性加值、不对抗 DC、不吃修正卡</b>，也永远不存在"治疗失败"。营地休整 <span class="tut-code">6+1d4</span> 同理（7~10，期望 8.5）。</p>
+      <p><b>不加属性加值、不对抗 DC、不吃修正卡</b>，也永远不存在"治疗失败"。治疗卡在属性归类上属于<b>体质</b>，但幅度检定仍不加体质加值。营地休整 <span class="tut-code">6+1d4</span> 同理（7~10，期望 8.5）。</p>
       <div class="tut-callout good">所以问题「幸运符 +1 会让药水多回 1 点血吗？」答案是<b>不会</b>：治疗卡与攻击检定互斥，且修正卡不参与幅度检定。</div></div>`}
     <table class="tut-table"><tr><th>检定类型</th><th>公式</th><th>成功条件</th><th>常见场景</th></tr>
       <tr><td>对抗检定</td><td>骰子和 + 卡牌固定加值 + 修正卡 + 属性加值（一次）</td><td>合计 ≥ DC</td><td>攻击、事件、抵抗魅惑、敌人攻击你</td></tr>
@@ -521,7 +521,7 @@ function viewTutStep6() {
     <p class="tut-lead">7 层分支地图，只能沿连线前进；每局保证「倒塌石门」事件必现（敏捷 DC 9，成功得幸运符，大成功额外 +15 金币）。</p>
     <div class="tut-card"><h4>节点速查</h4>
       <table class="tut-table"><tr><th>节点</th><th>做什么</th><th>关键数值</th></tr>
-        <tr><td>⚔️ 战斗 / 💀 精英</td><td>击败敌人，拿金币与战利品（普通三选一、精英四选二，确认前可改选；可缴获敌人行为卡）</td><td>普通 DC 8~10；精英蛛娘 DC 11，金币 32~42</td></tr>
+        <tr><td>⚔️ 战斗 / 💀 精英</td><td>击败敌人，拿金币与战利品：普通三选一（消耗品 / 装备，不掉技能）；精英四选二（第 4 张小概率出技能，否则稀有消耗品 / 装备）；确认前可改选</td><td>普通 DC 8~10；精英蛛娘 DC 11，金币 32~42</td></tr>
         <tr><td>🪙 商店</td><td>买卡，或出售不需要的卡牌换金币</td><td>出售价 = 原价 50%（向下取整）；牌组无上限，出售时至少保留 3 张</td></tr>
         <tr><td>❓ 事件</td><td>指定属性对抗检定，成功/失败/大成功三档结果</td><td> DC 8~10；倒塌石门 DC 9</td></tr>
         <tr><td>⛺ 营地</td><td>休整回血，或磨爪为下一场首回合 +3</td><td>休整 6+1d4（7~10，期望 8.5）</td></tr>

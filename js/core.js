@@ -29,16 +29,25 @@ const ATTRS = {
   cha: { name: '魅力', icon: '💗' },
 };
 const ATTR_ORDER = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+const ATTR_ALL = 'all';                                // 修正卡：视为全部属性
+const ATTR_ALL_INFO = { name: '全属性', icon: '✨' };
+/** 卡牌属性展示：普通卡返回六属性之一；修正卡返回「全属性」 */
+function attrInfo(attr) { return attr === ATTR_ALL ? ATTR_ALL_INFO : (ATTRS[attr] || null); }
 
 const TYPE_LABEL = { equip: '装备', consumable: '消耗品', skill: '技能', basic: '基础动作' };
 const KIND_LABEL = { attack: '攻击', heal: '治疗', mod: '修正', passive: '被动' };
 
 /* 卡牌库
- * type : equip 永久装备 | consumable 消耗品（有使用次数）| skill 技能卡（冷却，永不消失）
- * kind : attack 攻击/技能骰 | heal 治疗（幅度检定）| mod 修正卡（只加检定，不加伤害）
+ * type : equip 永久装备（同时最多装备 EQUIP_SLOTS 件，只有已装备的会出现在手牌）
+ *      | consumable 消耗品（有使用次数，无携带上限；敌人掉落以消耗品为主）
+ *      | skill 技能卡（冷却，永不消失；无携带上限，但数量稀少，是角色的稳定输出手段）
+ * kind : attack 攻击/技能骰 | heal 治疗（幅度检定，归属体质 con）| mod 修正卡（只加检定，不加伤害，视为全部属性 all）
  * dice : 提供的骰子公式（如 '2d4'）；bonus : 固定加值
  * uses : 消耗品使用次数；cd : 技能冷却回合数
  * special : 命中后的额外效果（expose 破绽 / weaken 动摇 / charm 魅惑）
+ * exclusive : 角色专属（'catgirl' / 'katerina'）：不进通用池，只在精英专属奖励与商店出现
+ * 通用技能规范：必须符合 GDD 4.1 / 4.2 的属性特性——敏捷走多骰轴、智力走单颗大骰面轴、魅力走魅力通道；
+ * 不符合的旧技能一律转为消耗品（敌人招式 = 一次性道具）。
  * 魅力卡（attr: 'cha'）只允许出现在技能卡与消耗品中（特殊初始装备除外）；
  * 它们有更大的骰面（1d6 / 2d3），但走魅惑通道时伤害只计最高一颗魅力骰。
  */
@@ -46,29 +55,30 @@ const CARD_DB = {
   /* —— 猫娘初始卡 —— */
   claw_boots:  { name: '豹爪靴',   type: 'equip',      kind: 'attack', attr: 'dex', dice: '1d4', icon: '🥾', price: 45, desc: '敏捷检定 1d4。永久装备。' },
   knife:       { name: '小刀',     type: 'equip',      kind: 'attack', attr: 'dex', dice: '1d2', icon: '🔪', price: 25, desc: '敏捷检定 1d2。面数小，满点（大成功）概率高。' },
-  lucky_charm: { name: '幸运符',   type: 'consumable', kind: 'mod',    bonus: 1, uses: 3, icon: '🍀', price: 20, desc: '检定 +1（只加检定，不加伤害）。' },
-  potion:      { name: '药水',     type: 'consumable', kind: 'heal',   dice: '1d2', bonus: 1, uses: 2, icon: '🧪', price: 22, desc: '回复 1+1d2 生命（幅度检定）。' },
+  lucky_charm: { name: '幸运符',   type: 'consumable', kind: 'mod', attr: 'all',    bonus: 1, uses: 3, icon: '🍀', price: 20, desc: '检定 +1（只加检定，不加伤害）。' },
+  potion:      { name: '药水',     type: 'consumable', kind: 'heal', attr: 'con',   dice: '1d2', bonus: 1, uses: 2, icon: '🧪', price: 22, desc: '回复 1+1d2 生命（幅度检定）。' },
   dart:        { name: '飞镖',     type: 'consumable', kind: 'attack', attr: 'dex', dice: '1d6', uses: 5, icon: '🎯', price: 30, desc: '敏捷检定 1d6。' },
-  claw_combo:  { name: '猫爪连击', type: 'skill',      kind: 'attack', attr: 'dex', dice: '2d4', cd: 3, icon: '🐾', price: 70, desc: '敏捷检定 2d4。冷却 3 回合，永不消失。' },
+  claw_combo:  { name: '猫爪连击', type: 'skill',      kind: 'attack', attr: 'dex', dice: '2d4', cd: 3, icon: '🐾', price: 70, exclusive: 'catgirl', desc: '敏捷检定 2d4。猫娘专属技能，冷却 3 回合，永不消失。' },
 
-  /* —— 战利品（缴获的敌人行为卡） —— */
-  bounce_strike: { name: '弹跳撞击',   type: 'skill',      kind: 'attack', attr: 'str', dice: '1d4', bonus: 1, cd: 2, icon: '🟢', price: 45, desc: '力量检定 1d4+1。冷却 2 回合。' },
-  slime_gel:     { name: '史莱姆凝胶', type: 'consumable', kind: 'mod',    bonus: 2, uses: 2, icon: '🧴', price: 25, desc: '检定 +2（只加检定）。' },
-  wolf_bite:     { name: '狼牙撕咬',   type: 'skill',      kind: 'attack', attr: 'dex', dice: '1d6', bonus: 1, cd: 2, icon: '🦷', price: 55, desc: '敏捷检定 1d6+1。冷却 2 回合。' },
-  wolf_howl:     { name: '狼之咆哮',   type: 'skill',      kind: 'attack', attr: 'str', dice: '1d4', cd: 3, icon: '🐺', price: 50, special: 'expose', desc: '力量检定 1d4。命中后敌人防御 DC -2（2 回合）。' },
-  venom_fang:    { name: '毒牙',       type: 'skill',      kind: 'attack', attr: 'dex', dice: '1d6', bonus: 2, cd: 2, icon: '🕷️', price: 60, desc: '敏捷检定 1d6+2。冷却 2 回合。' },
-  charm_eye:     { name: '魅惑之瞳',   type: 'skill',      kind: 'attack', attr: 'cha', dice: '1d6', cd: 3, icon: '💗', price: 75, special: 'weaken', desc: '魅力检定 1d6。命中后敌人动摇：防御 DC -2、意志 DC -2（2 回合）。冷却 3 回合。' },
-  spider_silk:   { name: '蛛丝',       type: 'consumable', kind: 'mod',    bonus: 2, uses: 3, icon: '🕸️', price: 28, desc: '检定 +2（只加检定）。' },
-  dragon_breath: { name: '龙息',       type: 'skill',      kind: 'attack', attr: 'int', dice: '2d6', bonus: 2, cd: 4, icon: '🔥', price: 90, desc: '智力检定 2d6+2。冷却 4 回合。' },
+  /* —— 战利品（敌人掉落：以消耗品为主，敌人招式被做成一次性道具） —— */
+  bounce_strike: { name: '弹跳黏液球', type: 'consumable', kind: 'attack', attr: 'str', dice: '1d4', bonus: 1, uses: 3, icon: '🟢', price: 30, desc: '把史莱姆的黏液团成弹力球，砸出去会弹跳撞击。力量检定 1d4+1，可用 3 次。' },
+  slime_gel:     { name: '史莱姆凝胶', type: 'consumable', kind: 'mod', attr: 'all',    bonus: 2, uses: 2, icon: '🧴', price: 25, desc: '检定 +2（只加检定）。' },
+  wolf_bite:     { name: '狼牙匕首',   type: 'consumable', kind: 'attack', attr: 'dex', dice: '1d6', bonus: 1, uses: 2, icon: '🗡️', price: 40, desc: '用狼娘的獠牙磨成的匕首，锋利却容易崩口。敏捷检定 1d6+1，可用 2 次。' },
+  wolf_howl:     { name: '狼魂',       type: 'consumable', kind: 'attack', attr: 'str', dice: '1d4', uses: 2, icon: '🐺', price: 35, special: 'expose', desc: '封存了狼娘战意的一次性魂火，掷出时仿佛响起震慑林间的咆哮。力量检定 1d4，命中后敌人防御 DC -2（2 回合），可用 2 次。' },
+  venom_fang:    { name: '毒牙',       type: 'consumable', kind: 'attack', attr: 'dex', dice: '1d6', bonus: 2, uses: 2, icon: '🕷️', price: 50, desc: '从蛛娘身上取下的淬毒獠牙，一击致命却容易碎裂。敏捷检定 1d6+2，可用 2 次。' },
+  charm_eye:     { name: '魅惑之瞳',   type: 'skill',      kind: 'attack', attr: 'cha', dice: '1d6', cd: 3, icon: '💗', price: 75, special: 'weaken', desc: '魅力检定 1d6。通用技能：命中后敌人动摇——防御 DC -2、意志 DC -2（2 回合）。冷却 3 回合。' },
+  spider_silk:   { name: '蛛丝',       type: 'consumable', kind: 'mod', attr: 'all',    bonus: 2, uses: 3, icon: '🕸️', price: 28, desc: '检定 +2（只加检定）。' },
+  charm_silk:    { name: '迷情蛛丝',   type: 'consumable', kind: 'attack', attr: 'cha', dice: '1d6', uses: 2, icon: '🪢', price: 32, desc: '蛛娘吐出的迷情丝团，掷出时散成惑人的香雾。魅力检定 1d6，可用 2 次。' },
+  dragon_breath: { name: '龙息结晶',   type: 'consumable', kind: 'attack', attr: 'int', dice: '2d6', bonus: 2, uses: 1, icon: '🔥', price: 65, desc: '封存了龙娘吐息的一枚赤红结晶，砸碎时炸出烈焰。智力检定 2d6+2，仅可用 1 次。' },
 
   /* —— 商店 / 通用掉落 —— */
   iron_claw:   { name: '铁爪手套', type: 'equip',      kind: 'attack', attr: 'str', dice: '1d4', icon: '🧤', price: 40, desc: '力量检定 1d4。永久装备。' },
   long_sword:  { name: '长剑',     type: 'equip',      kind: 'attack', attr: 'str', dice: '1d6', icon: '⚔️', price: 55, desc: '力量检定 1d6。永久装备。' },
-  whetstone:   { name: '磨刀石',   type: 'consumable', kind: 'mod',    bonus: 2, uses: 3, icon: '🪨', price: 26, desc: '检定 +2（只加检定）。' },
-  catnip_tea:  { name: '猫薄荷茶', type: 'consumable', kind: 'heal',   dice: '1d3', bonus: 2, uses: 2, icon: '🍵', price: 28, desc: '回复 2+1d3 生命。' },
-  bandage:     { name: '绷带',     type: 'consumable', kind: 'heal',   dice: '1d4', bonus: 1, uses: 3, icon: '🩹', price: 24, desc: '回复 1+1d4 生命。' },
-  lucky_coin:  { name: '幸运金币', type: 'consumable', kind: 'mod',    bonus: 3, uses: 1, icon: '🪙', price: 18, desc: '检定 +3（只加检定）。' },
-  pounce:      { name: '豹扑',     type: 'skill',      kind: 'attack', attr: 'dex', dice: '1d8', cd: 4, icon: '🐆', price: 80, desc: '敏捷检定 1d8。冷却 4 回合。' },
+  whetstone:   { name: '磨刀石',   type: 'consumable', kind: 'mod', attr: 'all',    bonus: 2, uses: 3, icon: '🪨', price: 26, desc: '检定 +2（只加检定）。' },
+  catnip_tea:  { name: '猫薄荷茶', type: 'consumable', kind: 'heal', attr: 'con',   dice: '1d3', bonus: 2, uses: 2, icon: '🍵', price: 28, desc: '回复 2+1d3 生命。' },
+  bandage:     { name: '绷带',     type: 'consumable', kind: 'heal', attr: 'con',   dice: '1d4', bonus: 1, uses: 3, icon: '🩹', price: 24, desc: '回复 1+1d4 生命。' },
+  lucky_coin:  { name: '幸运金币', type: 'consumable', kind: 'mod', attr: 'all',    bonus: 3, uses: 1, icon: '🪙', price: 18, desc: '检定 +3（只加检定）。' },
+  pounce:      { name: '猎豹爪套', type: 'consumable', kind: 'attack', attr: 'dex', dice: '1d8', uses: 2, icon: '🐆', price: 45, desc: '浸过猎豹气息的爪套，扑击时爆发出惊人的速度。敏捷检定 1d8，可用 2 次。' },
 
   /* —— 扩展卡池：装备 —— */
   shadow_cloak: { name: '猫影斗篷', type: 'equip', kind: 'attack', attr: 'dex', dice: '1d6', icon: '🧥', price: 62, desc: '敏捷检定 1d6。永久装备，行动时悄无声息。' },
@@ -80,8 +90,8 @@ const CARD_DB = {
   flame_flask:  { name: '火焰瓶',   type: 'consumable', kind: 'attack', attr: 'int', dice: '2d4', uses: 2, icon: '🔥', price: 38, desc: '智力检定 2d4。投出后炸开一团火焰。' },
   thunder_stone:{ name: '雷击石',   type: 'consumable', kind: 'attack', attr: 'wis', dice: '1d8', bonus: 1, uses: 2, icon: '⚡', price: 36, desc: '感知检定 1d8+1。' },
   slime_acid:   { name: '黏液酸弹', type: 'consumable', kind: 'attack', attr: 'int', dice: '1d6', uses: 3, icon: '🫧', price: 30, desc: '智力检定 1d6。史莱姆娘黏糊糊的酸液弹。' },
-  moon_dew:     { name: '月露',     type: 'consumable', kind: 'heal', dice: '1d4', bonus: 2, uses: 2, icon: '🌙', price: 30, desc: '回复 2+1d4 生命（幅度检定）。' },
-  flash_powder: { name: '闪光粉',   type: 'consumable', kind: 'mod', bonus: 1, uses: 4, icon: '✨', price: 22, desc: '检定 +1（只加检定，4 次）。' },
+  moon_dew:     { name: '月露',     type: 'consumable', kind: 'heal', attr: 'con', dice: '1d4', bonus: 2, uses: 2, icon: '🌙', price: 30, desc: '回复 2+1d4 生命（幅度检定）。' },
+  flash_powder: { name: '闪光粉',   type: 'consumable', kind: 'mod', attr: 'all', bonus: 1, uses: 4, icon: '✨', price: 22, desc: '检定 +1（只加检定，4 次）。' },
 
   /* —— 魅力消耗品：非魅力开局角色也能把魅惑当补充手段 —— */
   charm_sachet: { name: '迷情香囊', type: 'consumable', kind: 'attack', attr: 'cha', dice: '1d6', uses: 2, icon: '🎀', price: 30, desc: '魅力检定 1d6。无附加效果——点数大，纯粹的魅惑补充手段。可用 2 次。' },
@@ -89,8 +99,8 @@ const CARD_DB = {
   blood_rose:   { name: '血色蔷薇', type: 'consumable', kind: 'attack', attr: 'cha', dice: '2d3', uses: 2, icon: '🌹', price: 38, desc: '魅力检定 2d3。无附加效果——点数大、纯粹的魅惑伤害。可用 2 次。' },
 
   /* —— 卡特琳娜专属初始卡（不进商店 / 掉落池） —— */
-  parasol:      { name: '阳伞',   type: 'equip', kind: 'attack', attr: 'cha', dice: '1d5', icon: '🌂', price: 60, special: 'daze', desc: '魅力检定 1d5。命中后目标下回合所有检定 -1。永久装备（卡特琳娜专属初始装备）。' },
-  blood_feast:  { name: '血之盛宴', type: 'skill', kind: 'attack', attr: 'dex', dice: '2d3', bonus: 2, cd: 4, icon: '🩸', price: 80, special: 'lifesteal', desc: '敏捷检定 2d3+2。命中后回复造成伤害一半的生命（向下取整）。冷却 4 回合（卡特琳娜专属技能）。' },
+  parasol:      { name: '阳伞',   type: 'equip', kind: 'attack', attr: 'cha', dice: '1d5', icon: '🌂', price: 60, special: 'daze', exclusive: 'katerina', desc: '魅力检定 1d5。命中后目标下回合所有检定 -1。永久装备（卡特琳娜专属初始装备）。' },
+  blood_feast:  { name: '血之盛宴', type: 'skill', kind: 'attack', attr: 'dex', dice: '2d3', bonus: 2, cd: 4, icon: '🩸', price: 80, special: 'lifesteal', exclusive: 'katerina', desc: '敏捷检定 2d3+2。命中后回复造成伤害一半的生命（向下取整）。冷却 4 回合（卡特琳娜专属技能）。' },
 
   /* —— 智力消耗法杖：越强次数越少 —— */
   apprentice_staff: { name: '学徒法杖', type: 'consumable', kind: 'attack', attr: 'int', dice: '1d8',  uses: 4, icon: '🪄', price: 45, desc: '智力检定 1d8，可用 4 次。次数最多的入门法杖。' },
@@ -98,11 +108,12 @@ const CARD_DB = {
   starlight_staff:  { name: '星辉法杖', type: 'consumable', kind: 'attack', attr: 'int', dice: '1d12', uses: 2, icon: '🪄', price: 56, desc: '智力检定 1d12，可用 2 次。上限高，满点率低。' },
   dragonword_staff: { name: '龙语法杖', type: 'consumable', kind: 'attack', attr: 'int', dice: '2d6', bonus: 2, uses: 1, icon: '🪄', price: 60, desc: '智力检定 2d6+2，仅可用 1 次。一次性大法术。' },
 
-  /* —— 扩展卡池：技能卡 —— */
-  night_raid:   { name: '夜袭',     type: 'skill', kind: 'attack', attr: 'dex', dice: '1d6', bonus: 1, cd: 3, icon: '🌒', price: 68, special: 'expose', desc: '敏捷检定 1d6+1。命中后敌人防御 DC -2（2 回合）。冷却 3 回合。' },
-  star_shot:    { name: '星屑连射', type: 'skill', kind: 'attack', attr: 'int', dice: '1d8', bonus: 1, cd: 3, icon: '🌟', price: 72, desc: '智力检定 1d8+1。冷却 3 回合。' },
-  lullaby:      { name: '安眠曲',   type: 'skill', kind: 'attack', attr: 'cha', dice: '2d3', cd: 5, icon: '🎵', price: 78, special: 'charm', desc: '魅力检定 2d3。命中则敌人下回合无法行动。冷却 5 回合。' },
-  dragon_ward:  { name: '龙鳞守护', type: 'skill', kind: 'heal', dice: '1d6', bonus: 2, cd: 4, icon: '🛡️', price: 85, desc: '回复 2+1d6 生命。治疗技能卡：不消耗，冷却 4 回合。' },
+  /* —— 扩展卡池：通用技能（仅精英专属奖励 / 商店；必须符合属性特性 4.1 / 4.2） —— */
+  night_raid:   { name: '夜行飞刃', type: 'consumable', kind: 'attack', attr: 'dex', dice: '1d6', bonus: 1, uses: 2, icon: '🌒', price: 42, special: 'expose', desc: '淬了夜色的薄刃，出手无声。敏捷检定 1d6+1，命中后敌人防御 DC -2（2 回合），可用 2 次。' },
+  star_shot:    { name: '星屑连射', type: 'skill', kind: 'attack', attr: 'int', dice: '1d10', cd: 3, icon: '🌟', price: 72, desc: '智力检定 1d10。通用技能：单颗大骰面、不加固定值，是智力型的稳定输出手段。冷却 3 回合。' },
+  gale_flurry:  { name: '疾风连刺', type: 'skill', kind: 'attack', attr: 'dex', dice: '3d2', cd: 3, icon: '🌪️', price: 68, desc: '敏捷检定 3d2。通用技能：三颗低面骰、满点率高，是最容易打出暴击的敏捷输出手段。冷却 3 回合。' },
+  lullaby:      { name: '安眠曲',   type: 'skill', kind: 'attack', attr: 'cha', dice: '2d3', cd: 5, icon: '🎵', price: 78, special: 'charm', desc: '魅力检定 2d3。通用技能：命中则敌人下回合无法行动。冷却 5 回合。' },
+  dragon_ward:  { name: '龙鳞护石', type: 'consumable', kind: 'heal', attr: 'con', dice: '1d6', bonus: 2, uses: 2, icon: '🛡️', price: 48, desc: '龙娘褪下的鳞片磨成护石，握紧时暖流涌遍全身。回复 2+1d6 生命，可用 2 次。' },
 };
 
 /* 种族被动（不占牌组，带冷却） */
@@ -141,7 +152,7 @@ const RACE_ORDER = ['catgirl', 'katerina'];
  * hp / dc（防御 DC） / will（意志 DC，魅力抗性） / attr（攻击检定使用的属性加值）
  * 意志 DC 设计：普通敌人略占便宜（低于防御）、会用魅惑的敌人更高、首领最高
  * behaviors : 3~6 张行为卡，每回合翻一张；pattern: 'shuffle' 洗牌 | 'cycle' 固定节奏
- * loot      : 击败后可缴获的卡牌
+ * loot      : 击败后可缴获的卡牌（普通敌人只掉消耗品 / 装备；技能只在精英专属奖励与商店出现）
  */
 const ENEMIES = {
   slime: {
@@ -176,7 +187,7 @@ const ENEMIES = {
       { name: '毒牙',     type: 'attack', dice: '1d4', bonus: 2, icon: '🕷️', desc: '攻击检定 vs 你的闪避 DC' },
       { name: '毒牙',     type: 'attack', dice: '1d4', bonus: 2, icon: '🕷️', desc: '攻击检定 vs 你的闪避 DC' },
     ],
-    loot: ['venom_fang', 'charm_eye', 'spider_silk', 'lullaby'], gold: [32, 42],
+    loot: ['venom_fang', 'spider_silk', 'charm_silk'], gold: [32, 42],
   },
   dragon: {
     name: '龙娘·绯炎', title: '首领 · 绯红之鳞', icon: '🐉', img: 'dragon', tier: 'boss', pattern: 'cycle',
@@ -188,7 +199,7 @@ const ENEMIES = {
       { name: '龙爪',     type: 'attack', dice: '1d6', bonus: 1, icon: '🐉', desc: '攻击检定 vs 你的闪避 DC' },
       { name: '摆尾',     type: 'attack', dice: '1d4', bonus: 3, icon: '🐲', desc: '攻击检定 vs 你的闪避 DC' },
     ],
-    loot: ['dragon_breath', 'dragon_ward', 'star_shot'], gold: [80, 100],
+    loot: ['dragon_breath', 'dragon_ward'], gold: [80, 100],   // 首领击败后直接进入结局，不掉落
   },
 };
 const TIER_LABEL = { normal: '普通', elite: '精英', boss: '首领' };
@@ -238,15 +249,28 @@ const NODE_TYPES = {
 const GENERIC_LOOT = ['whetstone', 'bandage', 'catnip_tea', 'iron_claw', 'lucky_coin', 'long_sword',
                       'moon_dew', 'flash_powder', 'flame_flask', 'thunder_stone', 'holy_staff', 'charm_sachet',
                       'blood_rose'];
-const RARE_LOOT = ['pounce', 'charm_eye', 'dragon_breath', 'claw_combo',
-                   'night_raid', 'star_shot', 'lullaby', 'dragon_ward', 'shadow_cloak'];
+// 精英专属奖励（第 4 张）里的稀有消耗品 / 装备（不含技能）
+const ELITE_RARE_LOOT = ['shadow_cloak', 'starlight_staff', 'dragonword_staff', 'dream_incense',
+                         'pounce', 'night_raid', 'dragon_breath', 'dragon_ward'];
+// 通用技能池：只出现在精英专属奖励与商店；角色专属技能按当前角色额外并入
+const SKILL_POOL = ['charm_eye', 'lullaby', 'gale_flurry', 'star_shot'];
+const ELITE_SKILL_CHANCE = 0.35;  // 精英第 4 张为技能的概率（其余为稀有消耗品 / 装备）
 const SHOP_POOL = ['potion', 'bandage', 'catnip_tea', 'moon_dew', 'whetstone', 'lucky_coin', 'flash_powder',
-                   'slime_gel', 'spider_silk', 'dart', 'iron_claw', 'long_sword', 'shadow_cloak', 'holy_staff',
-                   'rune_orb', 'wolf_fang', 'flame_flask', 'thunder_stone', 'pounce', 'claw_combo',
-                   'night_raid', 'star_shot', 'lullaby', 'dragon_ward',
+                   'slime_gel', 'spider_silk', 'charm_silk', 'dart', 'iron_claw', 'long_sword', 'shadow_cloak', 'holy_staff',
+                   'rune_orb', 'wolf_fang', 'flame_flask', 'thunder_stone',
                    'apprentice_staff', 'chant_staff', 'starlight_staff', 'dragonword_staff',
                    'charm_sachet', 'dream_incense', 'blood_rose'];
+const EQUIP_SLOTS = 2;          // 同时可装备的装备卡数量（只有已装备的会进入检定/战斗手牌）
 const SELL_RATE = 0.5;          // 商店出售卡牌的回收比例（原价 50%）
+
+/** 某角色的专属技能 id 列表（不进通用池；只在精英专属奖励与商店出现） */
+function exclusiveSkills(raceKey) {
+  return Object.keys(CARD_DB).filter(id => CARD_DB[id].type === 'skill' && CARD_DB[id].exclusive === raceKey);
+}
+/** 商店 / 精英专属奖励可出的技能池 = 通用技能 + 当前角色专属技能 */
+function rewardSkillPool(raceKey) {
+  return Array.from(new Set(SKILL_POOL.concat(exclusiveSkills(raceKey))));
+}
 
 /* ============ 3. 骰子引擎 ============ */
 

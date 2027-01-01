@@ -4,6 +4,7 @@ const ACTIONS = {
   'pick-race': el => { Sound.click(); if (G) { G.race = RACES[el.dataset.race] ? el.dataset.race : 'catgirl'; render(); } },
   'rules': () => { G.modal = { type: 'rules' }; render(); },
   'deck': () => { G.modal = { type: 'deck' }; render(); },
+  'equip-toggle': el => { Sound.click(); toggleEquip(el.dataset.uid); },
   'codex': () => { G.modal = { type: 'codex' }; render(); },
   'close-modal': () => { G.modal = null; render(); },
   'map-node': el => enterNode(+el.dataset.layer, +el.dataset.idx),

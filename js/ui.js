@@ -15,17 +15,17 @@ function viewCard(c, o = {}) {
   let foot;
   if (c.type === 'consumable') foot = `<span class="uses">剩余 ${c.uses}/${c.maxUses}</span>`;
   else if (c.type === 'skill') foot = `<span class="uses ${c.cdLeft > 0 ? 'cooling' : ''}">${c.cdLeft > 0 ? `冷却剩 ${c.cdLeft} 回合` : `冷却 ${c.cd} 回合`}</span>`;
-  else if (c.type === 'equip') foot = `<span class="uses">永久</span>`;
+  else if (c.type === 'equip') foot = `<span class="uses ${o.equipped ? 'eq-on' : ''}">${o.equipState ? (o.equipped ? '已装备' : '未装备') : '永久'}</span>`;
   else foot = `<span class="uses">无限</span>`;
   const attrs = [];
   if (o.action) attrs.push(`data-act="${o.action}"`);
   if (o.uid) attrs.push(`data-uid="${o.uid}"`);
   if (o.id) attrs.push(`data-id="${o.id}"`);
   if (o.idx != null) attrs.push(`data-idx="${o.idx}"`);
-  const cls = ['card', `type-${c.type}`, `kind-${c.kind}`, o.selected ? 'selected' : '', o.disabled ? 'disabled' : '', o.small ? 'small' : ''].filter(Boolean).join(' ');
+  const cls = ['card', `type-${c.type}`, `kind-${c.kind}`, o.selected ? 'selected' : '', o.disabled ? 'disabled' : '', o.small ? 'small' : '', o.equipped ? 'equipped' : ''].filter(Boolean).join(' ');
   const tip = [c.desc || '', o.reason || ''].filter(Boolean).join(' / ');
   return `<div class="${cls}" ${attrs.join(' ')} title="${tip}">
-    <div class="card-top"><span class="tag">${TYPE_LABEL[c.type] || '卡牌'}</span>${KIND_LABEL[c.kind] ? `<span class="ktag">${KIND_LABEL[c.kind]}</span>` : ''}${c.attr ? `<span class="attr">${ATTRS[c.attr].name}</span>` : ''}</div>
+    <div class="card-top"><span class="tag">${TYPE_LABEL[c.type] || '卡牌'}</span>${c.exclusive ? '<span class="ktag ex">专属</span>' : ''}${KIND_LABEL[c.kind] ? `<span class="ktag">${KIND_LABEL[c.kind]}</span>` : ''}${c.attr && attrInfo(c.attr) ? `<span class="attr${c.attr === ATTR_ALL ? ' all' : ''}" title="${c.kind === 'mod' ? '修正卡：视为全部属性，可配合任意属性检定' : c.kind === 'heal' ? '治疗卡：体质属性（幅度检定，不加属性加值）' : '检定使用的属性'}">${attrInfo(c.attr).name}</span>` : ''}</div>
     <div class="card-art">${c.icon || '🃏'}</div>
     <div class="card-name">${c.name}</div>
     <div class="card-formula">${cardFormula(c)}</div>
@@ -37,7 +37,9 @@ function viewCard(c, o = {}) {
 /** 手牌区：整个牌组 + 基础动作 */
 function viewHand({ ctx, sel = [], action = 'card', showBasic = false }) {
   const order = { basic: 0, equip: 1, skill: 2, consumable: 3 };
-  const deck = G.player.deck.slice().sort((a, b) => (order[a.type] - order[b.type]) || a.name.localeCompare(b.name, 'zh'));
+  // 只有已装备的装备会进入手牌；全部技能与消耗品都会出现
+  const deck = G.player.deck.filter(c => c.type !== 'equip' || c.equipped)
+    .slice().sort((a, b) => (order[a.type] - order[b.type]) || a.name.localeCompare(b.name, 'zh'));
   let html = '';
   if (showBasic) {
     const b = basicCard();
@@ -46,7 +48,8 @@ function viewHand({ ctx, sel = [], action = 'card', showBasic = false }) {
   }
   html += deck.map(c => {
     const v = canSelect(c, ctx);
-    return viewCard(c, { action, uid: c.uid, selected: sel.includes(c.uid), disabled: !v.ok, reason: v.reason });
+    return viewCard(c, { action, uid: c.uid, selected: sel.includes(c.uid), disabled: !v.ok, reason: v.reason,
+      equipState: c.type === 'equip', equipped: c.type === 'equip' && c.equipped });
   }).join('');
   return html;
 }
@@ -138,6 +141,7 @@ function viewHeader() {
       ${passives}
       <span class="pill">🪙 ${p.gold}</span>
       <span class="pill">🃏 ${deckSize()} 张</span>
+      <span class="pill equip-pill" title="同时最多装备 ${EQUIP_SLOTS} 件；只有已装备的装备会进入检定与战斗手牌（可在卡组页调整）">🛡 装备 ${equippedCount()}/${EQUIP_SLOTS}</span>
       <span class="pill">🗺 第 ${G.pos.layer}/${MAP_LAYERS} 层</span>
       <button class="btn small" data-act="deck">卡组</button>
       <button class="btn small" data-act="codex">图鉴</button>
@@ -328,7 +332,7 @@ function viewBattle() {
       </div>
     </div>
 
-    <div class="hand-title">手牌（点击选中 / 取消；装备与技能提供骰子，消耗品有次数，修正卡只加检定；选中魅力卡 → 💗 魅惑通道）</div>
+    <div class="hand-title">手牌（只显示已装备的装备，最多 ${EQUIP_SLOTS} 件；全部技能与消耗品都会出现；点击选中 / 取消；修正卡只加检定；选中魅力卡 → 💗 魅惑通道）</div>
     <div class="hand">${viewHand({ ctx, sel: b.sel, action: 'card', showBasic: true })}</div>
   </div>`;
 }
@@ -351,7 +355,7 @@ function viewEvent() {
     ${done
       ? `<div class="outcome"><p>${ge.outcome.text}</p><ul>${ge.notes.map(n => `<li>${n}</li>`).join('')}</ul>
          <button class="btn primary" data-act="event-continue">继续前进</button></div>`
-      : `<div class="hand-title">选择带入检定的卡牌（最多 3 张攻击/技能卡 + 1 张修正卡；治疗卡不可用）</div>
+      : `<div class="hand-title">选择带入检定的卡牌（仅已装备的装备可用；最多 3 张攻击/技能卡 + 1 张修正卡；治疗卡不可用）</div>
          <div class="hand">${viewHand({ ctx: eventCtx(), sel: ge.sel, action: 'event-card' })}</div>
          <div class="actions" style="margin-top:12px"><button class="btn primary" data-act="event-roll">🎲 掷骰检定</button></div>`}
   </div>`;
@@ -369,11 +373,13 @@ function viewShop() {
   const canSell = p.deck.length > 3;
   const deck = p.deck.map(c => {
     const sp = sellPrice(c);
-    return `<div class="mini-row">${viewCard(c, { small: true })}
-      <button class="btn tiny" data-act="shop-sell" data-uid="${c.uid}" ${canSell ? '' : 'disabled'} title="${canSell ? `出售可得 ${sp} 金币` : '牌组至少保留 3 张卡'}">出售 🪙+${sp}</button></div>`;
+    const sellable = canSell && sp > 0;
+    const tip = !canSell ? '牌组至少保留 3 张卡' : (c.exclusive ? '专属技能无法出售' : `出售可得 ${sp} 金币`);
+    return `<div class="mini-row">${viewCard(c, { small: true, equipState: c.type === 'equip', equipped: c.type === 'equip' && c.equipped })}
+      <button class="btn tiny" data-act="shop-sell" data-uid="${c.uid}" ${sellable ? '' : 'disabled'} title="${tip}">${sp > 0 ? `出售 🪙+${sp}` : '不可出售'}</button></div>`;
   }).join('');
   return `<div class="panel">
-    <div class="panel-head"><span class="p-icon">🪙</span><div><h2>小商店</h2><div class="p-sub">金币 ${p.gold} · 牌组 ${deckSize()} 张（无上限）</div></div></div>
+    <div class="panel-head"><span class="p-icon">🪙</span><div><h2>小商店</h2><div class="p-sub">金币 ${p.gold} · 牌组 ${deckSize()} 张（无上限）· 装备 ${equippedCount()}/${EQUIP_SLOTS}</div></div></div>
     <div class="shop-items">${items}</div>
     <h3 style="text-align:center;margin-top:8px">出售卡牌（按原价 ${Math.round(SELL_RATE * 100)}% 回收，牌组至少保留 3 张）</h3>
     <div class="hand">${deck}</div>
@@ -482,9 +488,9 @@ const RULES_HTML = `
     若把「小刀」换成魅力卡「安眠曲 2d3」，则自动改走 <b>魅惑通道</b>：对抗史莱姆娘意志 DC 6（比防御 DC 8 好打），骰子与普通攻击一样只掷一次；命中后伤害里魅力骰只取最高一颗（2d3 取高，不再两颗相加），但能让它下回合无法行动。</p>
   <h3>🃏 三类卡牌</h3>
   <ul>
-    <li><b>装备</b>（蓝）：永久存在，无限次提供骰子。</li>
-    <li><b>消耗品</b>（绿）：有使用次数，用完从卡组移除。修正卡只加检定、不加伤害。</li>
-    <li><b>技能卡</b>（粉）：永不消失，使用后进入冷却；检定落空额外 +2 回合冷却。</li>
+    <li><b>装备</b>（蓝）：永久存在，无限次提供骰子；同时最多装备 <b>${EQUIP_SLOTS} 件</b>，只有已装备的装备会进入手牌。可在顶栏「卡组」页调整，检定与战斗中不可更改。</li>
+    <li><b>消耗品</b>（绿）：有使用次数，用完从卡组移除；敌人（尤其是普通敌人）掉落的以消耗品为主，卡组会随战斗不断轮换。修正卡只加检定、不加伤害。</li>
+    <li><b>技能卡</b>（粉）：永不消失，使用后进入冷却；检定落空额外 +2 回合冷却。没有携带上限，但数量稀少——普通敌人不掉技能，只能从<b>精英专属奖励</b>或<b>商店</b>获得；猫爪连击、血之盛宴是角色专属技能。</li>
   </ul>
   <h3>⚔️ 战斗</h3>
   <ul>
@@ -495,7 +501,7 @@ const RULES_HTML = `
   </ul>
   <h3>🗺 地图</h3>
   <ul><li>分支随机生成：战斗、精英、商店、事件、营地，第七层是首领。只能沿连线前进。牌组没有张数上限；商店可按原价 ${Math.round(SELL_RATE * 100)}% 出售不需要的卡牌（向下取整，最低 1 金币；牌组至少保留 3 张）。</li>
-    <li><b>战利品</b>：普通敌人三选一，精英四选二（最多选 2 张）。点卡片只是暂存选中，确认前可随时改选其他卡；点「确认领取」后直接放入牌组。</li></ul>`;
+    <li><b>战利品</b>：普通敌人三选一（敌人池 2 张 + 通用池 1 张，基本为消耗品 / 装备，<b>不掉技能</b>）；精英四选二（额外第 4 张小概率出技能，否则为稀有消耗品 / 装备）。点卡片只是暂存选中，确认前可随时改选其他卡；点「确认领取」后直接放入牌组。</li></ul>`;
 
 function viewModal() {
   const m = G.modal;
@@ -510,8 +516,17 @@ function viewModal() {
       </div></div></div>`;
   }
   if (m.type === 'deck') {
-    const cards = G.player.deck.map(c => viewCard(c, { small: true })).join('');
+    const locked = equipLocked();
+    const eq = equippedCards();
+    const cards = G.player.deck.map(c => {
+      const btn = c.type === 'equip'
+        ? `<button class="btn tiny ${c.equipped ? '' : 'primary'}" data-act="equip-toggle" data-uid="${c.uid}" ${locked ? 'disabled' : ''} title="${locked ? '检定与战斗中不能调整装备' : ''}">${c.equipped ? '卸下' : '装备'}</button>`
+        : '';
+      return `<div class="deck-cell">${viewCard(c, { small: true, equipState: c.type === 'equip', equipped: c.type === 'equip' && c.equipped })}${btn}</div>`;
+    }).join('');
+    const eqNames = eq.length ? eq.map(c => `${c.icon} ${c.name}`).join('、') : '无';
     return `<div class="modal-mask"><div class="modal"><h3>🃏 我的牌组（${deckSize()} 张）</h3>
+      <div class="deck-equip-note">🛡 装备栏 ${eq.length}/${EQUIP_SLOTS}：${eqNames} · ${locked ? '检定与战斗中不可调整装备' : '点装备卡下方按钮装备 / 卸下；只有已装备的装备会出现在手牌，检定与战斗中不可更改'}</div>
       <div class="hand">${cards}</div>
       <div class="actions" style="margin-top:14px"><button class="btn primary" data-act="close-modal">关闭</button></div></div></div>`;
   }
@@ -532,7 +547,7 @@ function viewModal() {
       </div>
       ${m.rolled
         ? `<div class="actions"><button class="btn primary" data-act="modal-continue">继续</button></div>`
-        : `<div class="hand-title">可出牌抵抗（最多 3 张攻击/技能卡 + 1 张修正卡）</div>
+        : `<div class="hand-title">可出牌抵抗（仅已装备的装备可用；最多 3 张攻击/技能卡 + 1 张修正卡）</div>
            <div class="hand">${viewHand({ ctx: modalCtx(), sel: m.sel, action: 'modal-card' })}</div>
            <div class="actions" style="margin-top:12px"><button class="btn primary" data-act="modal-roll">🎲 掷骰抵抗</button></div>`}
     </div></div>`;

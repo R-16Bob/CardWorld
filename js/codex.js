@@ -13,17 +13,18 @@ const CARD_ORIGIN = {
   lucky_charm:   { tag: '初始 / 事件', from: '猫娘初始卡组（×3）；事件「倒塌石门」成功或大成功', tip: '固定 +1，只加检定命中率，不增加伤害。每次检定最多带 1 张修正卡。' },
   potion:        { tag: '初始 / 商店', from: '猫娘初始卡组（×2）；商店（24 金币）', tip: '幅度检定 1+1d2，回复 2~3（期望 2.5）；掷出满点大成功额外 +2 → 回复 5。不加属性、不会失败。' },
   dart:          { tag: '初始 / 商店', from: '猫娘初始卡组（×5）；商店（30 金币）', tip: '1d6 期望 3.5，满点率仅 16.7%，但上限高。5 次用完即从卡组移除，适合关键回合补伤害。' },
-  claw_combo:    { tag: '初始 / 稀有', from: '猫娘初始卡组；商店（70 金币）；精英稀有掉落', tip: '2d4 期望 5.0、满点率 43.75%，猫娘敏捷 +3 后打 DC 8 命中率 62.5%；落空冷却变 3+2=5 回合。' },
+  claw_combo:    { tag: '专属技能 / 初始', from: '猫娘初始卡组；精英专属奖励、商店（70 金币，仅猫娘可购）', tip: '猫娘专属技能，不进通用池。2d4 期望 5.0、满点率 43.75%，猫娘敏捷 +3 后打 DC 8 命中率 62.5%；落空冷却变 3+2=5 回合。' },
 
   /* 敌人行为卡（战利品） */
-  bounce_strike: { tag: '战利品', from: '击败史莱姆娘后缴获', tip: '力量 1d4+1。猫娘力量仅 1，实际攻击检定期望 2.5+1+1=4.5，不如敏捷系卡，更适合力量型种族。' },
+  bounce_strike: { tag: '战利品', from: '击败史莱姆娘后缴获', tip: '消耗品武器：力量 1d4+1，可用 3 次。把史莱姆的弹跳撞击做成一次性黏液球；和敏捷装备一起打时按最高属性（敏捷）结算。' },
   slime_gel:     { tag: '战利品 / 商店', from: '击败史莱姆娘后缴获；商店（25 金币）', tip: '固定 +2 修正卡，比幸运符 +1 更强，但只有 2 次。拼高 DC（如精英 11）时很值。' },
-  wolf_bite:     { tag: '战利品', from: '击败狼娘后缴获', tip: '敏捷 1d6+1，期望 4.5，满点率 16.7%。比飞镖稳定且永不消失，代价是冷却 2 回合。' },
-  wolf_howl:     { tag: '战利品', from: '击败狼娘后缴获', tip: '力量 1d4，命中后敌人防御 DC -2（2 回合）。打高防精英/首领时先手开破绽收益很高。' },
-  venom_fang:    { tag: '战利品', from: '击败精英「蛛娘·夜歌」后缴获', tip: '敏捷 1d6+2，期望 5.5，猫娘敏捷 +3 后合计 8~12，单卡打 DC 11 只有掷出 6 才命中（16.7%），适合与其它牌叠骰子一起打。' },
-  charm_eye:     { tag: '战利品 / 稀有', from: '击败精英「蛛娘·夜歌」后缴获；商店（75 金币）；精英稀有掉落', tip: '魅力 1d6。走魅惑通道 vs 敌人意志 DC 6~13；命中让敌人动摇：防御与意志 DC -2（2 回合），后续攻击/魅惑都更好中。猫娘魅力 2，单卡对史莱姆娘（意志 6）命中率 50%、其中暴击 16.7%，伤害期望仅 3.5——定位是控场，不是主输出。' },
+  wolf_bite:     { tag: '战利品', from: '击败狼娘后缴获', tip: '消耗品武器「狼牙匕首」：敏捷 1d6+1，可用 2 次，期望 4.5。比飞镖（1d6×5）爆发高但次数少，适合开头几场战斗补输出。' },
+  wolf_howl:     { tag: '战利品', from: '击败狼娘后缴获', tip: '消耗品物品「狼魂」：力量 1d4，命中后敌人防御 DC -2（2 回合），可用 2 次。打高防精英/首领时先手开破绽。' },
+  venom_fang:    { tag: '战利品', from: '击败精英「蛛娘·夜歌」后缴获', tip: '消耗品武器「毒牙」：敏捷 1d6+2，可用 2 次，期望 5.5。猫娘敏捷 +3 后合计 8~12，单卡打 DC 11 需掷出 6 才命中（16.7%），适合和其他牌叠骰子一起打。' },
+  charm_eye:     { tag: '通用技能 / 精英 / 商店', from: '精英专属奖励（第 4 张）；商店（75 金币）', tip: '通用技能，符合魅力通道规范：魅力 1d6、冷却 3。走魅惑通道 vs 敌人意志 DC 6~13；命中让敌人动摇：防御与意志 DC -2（2 回合）。猫娘魅力 2，单卡对史莱姆娘（意志 6）命中率 50%、其中暴击 16.7%，伤害期望仅 3.5——让猫娘多一种控制/魅惑手段，不是主输出。' },
   spider_silk:   { tag: '战利品 / 商店', from: '击败精英「蛛娘·夜歌」后缴获；商店（28 金币）', tip: '固定 +2 修正卡 ×3，比史莱姆凝胶次数更多，是冲击首领 DC 12 的稳健选择。' },
-  dragon_breath: { tag: '战利品 / 稀有', from: '击败首领「龙娘·绯炎」后缴获；精英稀有掉落', tip: '智力 2d6+2，期望 9.0、满点率 30.6%。猫娘智力仅 1，通用卡里伤害上限最高但需智力型角色发挥。' },
+  charm_silk:    { tag: '战利品 / 商店', from: '击败精英「蛛娘·夜歌」后缴获；商店（32 金币）', tip: '消耗品魅力卡：魅力 1d6，可用 2 次，无附加效果。给非魅力角色补一张魅惑骰子；两颗以上魅力骰伤害只取最高一颗。' },
+  dragon_breath: { tag: '稀有消耗品', from: '精英稀有奖励（第 4 张）', tip: '消耗品「龙息结晶」：智力 2d6+2，仅可用 1 次，期望 9.0、满点率 30.6%。一次性的高爆发道具，用完即离场。' },
 
   /* 商店 / 通用掉落 / 稀有掉落 */
   iron_claw:     { tag: '商店 / 掉落', from: '商店（40 金币）；通用掉落；事件「迷路的行商」大成功', tip: '力量 1d4，永久装备。猫娘力量 1 时收益一般，但可以和敏捷卡一起出，靠最高属性加值取敏捷 +3。' },
@@ -32,7 +33,7 @@ const CARD_ORIGIN = {
   catnip_tea:    { tag: '商店 / 掉落', from: '商店（28 金币）；通用掉落', tip: '治疗 2+1d3，回复 3~5（期望 4.0），满点率 33.3%，比药水更稳。' },
   bandage:       { tag: '商店 / 掉落', from: '商店（24 金币）；通用掉落', tip: '治疗 1+1d4，回复 2~5（期望 3.5），满点率 25%，3 次。性价比较高的持续治疗。' },
   lucky_coin:    { tag: '商店 / 掉落', from: '商店（18 金币）；通用掉落', tip: '固定 +3 ×1，一次性保底。留给首领战的关键一击，能把命中率显著拉高。' },
-  pounce:        { tag: '商店 / 稀有', from: '商店（80 金币）；精英稀有掉落', tip: '敏捷 1d8，期望 4.5、满点率 12.5%，上限比飞镖高。猫娘敏捷 +3 后合计期望 7.5，冷却 4。' },
+  pounce:        { tag: '稀有消耗品', from: '精英稀有奖励（第 4 张）', tip: '消耗品武器「猎豹爪套」：敏捷 1d8，可用 2 次，期望 4.5、满点率 12.5%。上限比飞镖高，但只有 2 次。' },
 
   /* 扩展卡池 */
   shadow_cloak:  { tag: '商店 / 掉落 / 稀有', from: '商店（62 金币）；通用掉落；精英稀有掉落', tip: '敏捷 1d6，期望 3.5、满点率 16.7%；猫娘敏捷 +3 后单卡打 DC 8 命中率 33.3%，是稳定的永久骰子来源。' },
@@ -48,22 +49,23 @@ const CARD_ORIGIN = {
   chant_staff:      { tag: '商店', from: '商店（50 金币）', tip: '智力 1d10 ×3，期望 5.5、满点率 10%。中段法杖，三次机会里赌一次高点。' },
   starlight_staff:  { tag: '商店', from: '商店（56 金币）', tip: '智力 1d12 ×2，期望 6.5、满点率 8.3%。上限最高的法杖，但满点极少、掷出 1 也很伤，留给关键回合。' },
   dragonword_staff: { tag: '商店', from: '商店（60 金币）', tip: '智力 2d6+2 ×1，期望 9.0、满点率 30.6%。一次性大法术：全游戏单卡最高期望之一，但只有一发。' },
-  night_raid:    { tag: '稀有', from: '精英稀有掉落；商店（68 金币）', tip: '敏捷 1d6+1，冷却 3。猫娘敏捷 +3 后单卡打 DC 8 命中率 50%（掷出 6 即暴击）；命中后敌人防御 DC -2（2 回合），后续对 DC 6 命中率 83%。' },
-  star_shot:     { tag: '稀有 / 战利品', from: '精英稀有掉落；商店（72 金币）；首领「龙娘·绯炎」战利品', tip: '智力 1d8+1，期望 5.5，冷却 3。猫娘智力 +1 时单卡打 DC 8 命中率 37.5%，混搭高属性卡后骰子池上限更高。' },
-  lullaby:       { tag: '稀有 / 战利品', from: '精英「蛛娘·夜歌」战利品；精英稀有掉落；商店（78 金币）', tip: '魅力 2d3。两颗魅力骰参与命中（无优势骰），单卡对意志 6 命中 88.9%；伤害只取最高一颗（期望约 2.4），换来的是命中后让敌人下回合无法行动——打断首领「蓄力 → 龙息」的硬控。冷却 5 回合。' },
+  night_raid:    { tag: '稀有消耗品', from: '精英稀有奖励（第 4 张）', tip: '消耗品武器「夜行飞刃」：敏捷 1d6+1，可用 2 次，命中后敌人防御 DC -2（2 回合）。猫娘敏捷 +3 后单卡打 DC 8 命中率 50%，先手破绽后后续攻击更好中。' },
+  star_shot:     { tag: '通用技能 / 精英 / 商店', from: '精英专属奖励（第 4 张）；商店（72 金币）', tip: '通用技能，按 GDD 4.1 智力轴（单颗、只加骰面）重塑：智力 1d10，无固定加值，冷却 3。期望 5.5；混搭敏捷装备时按最高属性结算，骰子池照样叠加。' },
+  gale_flurry:   { tag: '通用技能 / 精英 / 商店', from: '精英专属奖励（第 4 张）；商店（68 金币）', tip: '通用技能，按 GDD 4.1 敏捷轴（降面加颗）：敏捷 3d2，冷却 3。期望 4.5，三颗骰子让满点率高达 87.5%——是卡特琳娜也能学的多骰高暴击输出手段。' },
+  lullaby:       { tag: '通用技能 / 精英 / 商店', from: '精英专属奖励（第 4 张）；商店（78 金币）', tip: '通用技能（GDD 4.2 稀有强控例外）：魅力 2d3、冷却 5。单卡对意志 6 命中 88.9%；伤害只取最高一颗（期望约 2.4），换来命中后敌人下回合无法行动——可打断首领「蓄力 → 龙息」。' },
   charm_sachet:  { tag: '商店 / 掉落', from: '商店（30 金币）；通用掉落', tip: '魅力 1d6 ×2，无附加效果。骰面大所以不配控制：伤害只取最高一颗（期望 3.5），定位是给非魅力开局角色补一张稳定的魅惑骰子。' },
   dream_incense: { tag: '商店', from: '商店（42 金币）', tip: '魅力 2d3 ×1，命中后敌人意志 DC -1（2 回合）。点数大所以控制克制：只削意志、且只有 -1，用来给后续魅惑检定铺路。' },
   blood_rose:    { tag: '商店 / 掉落 / 初始', from: '卡特琳娜初始卡组（×2）；商店（38 金币）；通用掉落', tip: '魅力 2d3 ×2，无附加效果。骰面大、两颗骰子满点率高（55.6%），但魅力骰伤害只取最高一颗（期望约 2.4），是纯粹的魅惑伤害补充。' },
   parasol:       { tag: '专属初始装备', from: '卡特琳娜初始装备（唯一；魅力卡的装备例外，不进商店 / 掉落池）', tip: '魅力 1d5 永久装备（原本 1d6，前期命中太强已削）。卡特琳娜魅力 3 时对史莱姆娘（意志 6）命中 60%、其中暴击 20%；命中后目标下回合所有检定 -1（心悸）：敌方命中检定 -1，等于变相 +1 闪避；点数不大，控制也克制。' },
-  blood_feast:   { tag: '专属技能', from: '卡特琳娜初始技能（唯一，不进商店 / 掉落池）', tip: '敏捷 2d3+2（原为 1d6，方差偏大改为 2+2d3），冷却 4（原为魅力、冷却 3）。走普通攻击通道 vs 防御 DC，期望伤害 6.0（4~8）、满点率 55.6%；卡特琳娜敏捷 +2 时打史莱姆娘（防御 8）命中 66.7%、狼娘（防御 10）33.3%、精英 / 首领（11 / 12）11.1%。命中后回复造成伤害一半的生命（向下取整）：伤害 6 回 3、暴击 9 回 4、暴击 12 回 6。与阳伞的魅惑控制搭配，一张走防御、一张走意志，是卡特琳娜的续航核心。' },
-  dragon_ward:   { tag: '稀有 / 战利品', from: '首领「龙娘·绯炎」战利品；精英稀有掉落；商店（85 金币）', tip: '治疗技能卡：回复 2+1d6（3~8，期望 5.5），大成功再 +2 → 10；不消耗，每 4 回合可用一次。' },
+  blood_feast:   { tag: '专属技能', from: '卡特琳娜初始技能（不进通用池；精英专属奖励、商店仅卡特琳娜可见）', tip: '敏捷 2d3+2（原为 1d6，方差偏大改为 2+2d3），冷却 4（原为魅力、冷却 3）。走普通攻击通道 vs 防御 DC，期望伤害 6.0（4~8）、满点率 55.6%；卡特琳娜敏捷 +2 时打史莱姆娘（防御 8）命中 66.7%、狼娘（防御 10）33.3%、精英 / 首领（11 / 12）11.1%。命中后回复造成伤害一半的生命（向下取整）：伤害 6 回 3、暴击 9 回 4、暴击 12 回 6。与阳伞的魅惑控制搭配，一张走防御、一张走意志，是卡特琳娜的续航核心。' },
+  dragon_ward:   { tag: '稀有消耗品', from: '精英稀有奖励（第 4 张）', tip: '消耗品治疗「龙鳞护石」：回复 2+1d6（3~8，期望 5.5），可用 2 次；大成功再 +2 → 10。技能只做为输出手段，治疗改为一次性道具。' },
 };
 
 let CODEX = null;
 
 function initCodex() {
   CODEX = {
-    type: 'all', kind: 'all', ownedOnly: false,
+    type: 'all', kind: 'all', attrs: [], ownedOnly: false,   // attrs 可多选；空数组 = 不按属性筛选
     selected: 'claw_boots',
     cards: Object.keys(CARD_DB).map(id => makeCard(id)).filter(Boolean),
   };
@@ -82,7 +84,7 @@ function codexStats(def) {
   const damageExpect = isCharm ? maxDiceExpect(sides) + flat : expect;   // 魅力伤害：只取最高一颗
   const crit = critProbabilityDice(dice);
   const attrs = (G && G.player && G.player.attrs) ? G.player.attrs : (RACES[(G && G.race) || 'catgirl'] || RACES.catgirl).attrs;
-  const attrBonus = def.attr ? (attrs[def.attr] || 0) : 0;
+  const attrBonus = def.attr && def.attr !== ATTR_ALL ? (attrs[def.attr] || 0) : 0;
   const refDC = isCharm ? ENEMIES.slime.will : 8;                   // 魅力卡参考意志 DC 6，其他卡参考防御 DC 8
   const odds = (def.kind === 'attack' && sides.length)
     ? hitOddsDice(dice, flat + attrBonus, refDC)
@@ -103,6 +105,10 @@ function codexFiltered() {
   return CODEX.cards.filter(c => {
     if (CODEX.type !== 'all' && c.type !== CODEX.type) return false;
     if (CODEX.kind !== 'all' && c.kind !== CODEX.kind) return false;
+    if (CODEX.attrs.length) {
+      // 多选按「或」精确匹配：选了力量就只出力量卡；修正卡只在校验选中「全属性」时出现
+      if (!CODEX.attrs.includes(c.attr)) return false;
+    }
     if (CODEX.ownedOnly && !ownedCount(c.id)) return false;
     return true;
   });
@@ -110,6 +116,8 @@ function codexFiltered() {
 
 const CODEX_TYPE_TABS = [['all', '全部'], ['equip', '🔵 装备'], ['consumable', '🟢 消耗品'], ['skill', '🩷 技能']];
 const CODEX_KIND_TABS = [['all', '全部用途'], ['attack', '攻击'], ['mod', '修正'], ['heal', '治疗']];
+const CODEX_ATTR_TABS = ATTR_ORDER.map(k => [k, `${ATTRS[k].icon} ${ATTRS[k].name}`])
+  .concat([[ATTR_ALL, `${ATTR_ALL_INFO.icon} ${ATTR_ALL_INFO.name}`]]);
 
 /** 图鉴弹窗（含左侧筛选网格 + 右侧详情） */
 function viewCodex() {
@@ -120,6 +128,8 @@ function viewCodex() {
   const tabs = (items, field, cur) => items.map(([v, label]) =>
     `<button class="codex-tab ${cur === v ? 'active' : ''}" data-act="codex-filter" data-field="${field}" data-v="${v}">${label}</button>`).join('');
 
+  const attrTabs = CODEX_ATTR_TABS.map(([v, label]) =>
+    `<button class="codex-tab ${CODEX.attrs.includes(v) ? 'active' : ''}" data-act="codex-attr" data-v="${v}">${label}</button>`).join('');
   const grid = list.length
     ? list.map(c => `<div class="codex-cell">${viewCard(c, {
         action: 'codex-pick', id: c.id, selected: CODEX.selected === c.id, small: true,
@@ -136,6 +146,7 @@ function viewCodex() {
     <div class="codex-filters">
       <div class="codex-filter-row"><span>类型</span>${tabs(CODEX_TYPE_TABS, 'type', CODEX.type)}</div>
       <div class="codex-filter-row"><span>用途</span>${tabs(CODEX_KIND_TABS, 'kind', CODEX.kind)}</div>
+      <div class="codex-filter-row"><span title="可多选，按「或」匹配；未选任何属性 = 全部；修正卡归「全属性」，只在选中全属性时显示">属性</span>${attrTabs}${CODEX.attrs.length ? '<button class="codex-tab codex-attr-clear" data-act="codex-attr-clear">清除属性筛选</button>' : ''}</div>
       <div class="codex-filter-row"><span>显示</span>
         <button class="codex-tab ${CODEX.ownedOnly ? 'active' : ''}" data-act="codex-owned">仅看已持有</button>
         <span class="codex-count">当前显示 ${list.length} / ${total} 张</span>
@@ -157,9 +168,10 @@ function viewCodexDetail(id) {
   const cost = def.type === 'equip' ? '永久，无代价'
     : def.type === 'consumable' ? `使用 ${def.uses} 次后从卡组移除`
     : `冷却 ${def.cd} 回合；落空额外 +2 冷却（永不消失）`;
-  const formulaLabel = def.kind === 'mod' ? `+${def.bonus}（固定加值）`
-    : def.kind === 'heal' ? `${def.bonus || 0}+${def.dice}（幅度检定）`
-    : `${def.dice || '—'}${def.bonus ? `+${def.bonus}` : ''}${def.attr ? ` · ${ATTRS[def.attr].name}检定` : ''}${s.isCharm ? '（魅力通道）' : ''}`;
+  const attrName = def.attr && attrInfo(def.attr) ? attrInfo(def.attr).name : '';
+  const formulaLabel = def.kind === 'mod' ? `+${def.bonus}（固定加值 · 视为${attrName}）`
+    : def.kind === 'heal' ? `${def.bonus || 0}+${def.dice}（幅度检定 · ${attrName}）`
+    : `${def.dice || '—'}${def.bonus ? `+${def.bonus}` : ''}${attrName ? ` · ${attrName}检定` : ''}${s.isCharm ? '（魅力通道）' : ''}`;
   const critText = s.sides.length
     ? `${Math.round(s.crit * 100)}%（任一骰满点：${s.diceLabel} 中至少一颗掷出 ${s.maxSides.join(' 或 ')}）`
     : '不掷骰，无大成功';
@@ -196,6 +208,18 @@ function handleCodexAction(el) {
     CODEX[el.dataset.field] = el.dataset.v;
     const list = codexFiltered();
     if (list.length && !list.some(c => c.id === CODEX.selected)) CODEX.selected = list[0].id;
+    return render();
+  }
+  if (a === 'codex-attr') {
+    const v = el.dataset.v;
+    const i = CODEX.attrs.indexOf(v);
+    if (i >= 0) CODEX.attrs.splice(i, 1); else CODEX.attrs.push(v);
+    const list = codexFiltered();
+    if (list.length && !list.some(c => c.id === CODEX.selected)) CODEX.selected = list[0].id;
+    return render();
+  }
+  if (a === 'codex-attr-clear') {
+    CODEX.attrs = [];
     return render();
   }
   if (a === 'codex-owned') {
