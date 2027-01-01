@@ -119,45 +119,99 @@ function buildHealCheck(card) {
   roll.title = '💚 治疗 · 幅度检定（无 DC）';
   return roll;
 }
+/** 伤害幅度检定（第 2 阶段）：只掷骰子 + 固定加值，不含属性与修正卡；extraFlat 用于蓄力等额外伤害 */
+function buildDamageCheck(cards, extraFlat = 0) {
+  const roll = buildCheck({ cards, dc: null });
+  roll.amountFlat += extraFlat; roll.amountExpect += extraFlat;
+  roll.kind = 'damage';
+  roll.title = '💥 伤害幅度检定（无 DC）';
+  return roll;
+}
 
-/** 玩家攻击：对抗检定（命中）→ 幅度检定（伤害） */
+/** 战斗单位受击/回复演出：抖动 + 飘字（在 render 之后调用） */
+function flashUnit(side, text, kind = 'hit') {
+  const sel = side === 'enemy' ? '.unit.enemy' : '.unit.player';
+  const el = document.querySelector(sel);
+  if (!el) return;
+  el.classList.remove('unit-hit', 'unit-heal');
+  void el.offsetWidth;
+  el.classList.add(kind === 'heal' ? 'unit-heal' : 'unit-hit');
+  try { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { /* ignore */ }
+  const f = document.createElement('div');
+  f.className = 'dmg-float' + (kind === 'heal' ? ' heal' : '') + (kind === 'crit' ? ' crit' : '');
+  f.textContent = text;
+  el.appendChild(f);
+  setTimeout(() => { if (f.parentNode) f.remove(); }, 1200);
+}
+
+const ATK_STEPS = ['攻击命中检定', '伤害幅度检定'];
+
+/** 玩家攻击：① 攻击命中检定（对抗敌人防御 DC）→ ② 伤害幅度检定（决定伤害，无 DC） */
 async function doAttack() {
   const b = G.battle, e = b.enemy;
   if (!b || G.busy || b.phase !== 'player') return;
   const cards = b.sel.map(findCard).filter(Boolean);
   if (!cards.some(c => c.kind === 'attack')) { toast('先点选至少一张攻击/技能卡'); return; }
-  const roll = buildAttackCheck(cards);
-  G.busy = true; b.roll = roll; b.rollLive = true; roll.phase = 'rolling'; G.stats.checks++;
-  render();
-  await animateRoll(roll, 'main');
-  const r = resolveRoll(roll); roll.res = r; roll.phase = 'done';
-  G.stats.rolls += roll.dice.length; if (r.crit) G.stats.crits++;
+  G.busy = true;
+  const cardNames = cards.map(c => c.name).join('＋');
 
-  const hit = r.total >= roll.dc;
-  const dmg = hit ? r.amount * (r.crit ? 2 : 1) : 0;
-  roll.verdict = {
-    ok: hit, crit: r.crit,
-    title: hit ? (r.crit ? '大成功 · 暴击！' : '命中！') : '未命中…',
-    detail: hit ? `伤害 ${dmg}${r.crit ? '（暴击 ×2）' : ''}` : '攻击被躲开 / 挡下',
-  };
+  // ——— ① 攻击命中检定 ———
+  const hitRoll = buildAttackCheck(cards);
+  const dc = hitRoll.dc;
+  b.roll = hitRoll; b.rollLive = true; hitRoll.phase = 'rolling'; G.stats.checks++;
   render();
-  await sleep(950);
+  const hitRes = await showDice(hitRoll, {
+    mode: 'check', steps: ATK_STEPS, stepIndex: 0,
+    title: '⚔️ 第一阶段 · 攻击命中检定',
+    subtitle: `你【${cardNames}】 ➜ ${e.name} ｜ 合计 ≥ 防御 DC ${dc} 即命中（满点骰每颗 +1）`,
+    dcLabel: '防御 DC',
+    stamps: { success: '✅ 命中！', crit: '✨ 大成功 · 暴击！', fail: '💨 未命中…' },
+    detail: res => res.success
+      ? (res.crit ? `满点大成功（+${res.critBonus}）：进入伤害检定，暴击伤害 ×1.5！` : '命中成立，进入伤害幅度检定')
+      : `合计 ${res.total}，还差 ${dc - res.total} 点`,
+    continueLabel: res => res.success ? '继续 → 伤害幅度检定' : '确认落空，收招',
+  });
 
-  if (hit) {
-    e.hp = Math.max(0, e.hp - dmg);
-    log(`🗡️ 【${cards.map(c => c.name).join('＋')}】掷出 ${r.total}（DC ${roll.dc}）→ 命中，造成 ${dmg} 点伤害${r.crit ? '（大成功·暴击）' : ''}。`, 'good');
-    for (const c of cards) {
-      if (c.special === 'expose' && e.exposedTurns <= 0) { e.exposedTurns = 2; log(`🐺【${c.name}】撕开破绽：敌人防御 DC -2（2 回合）。`, 'good'); }
-      if (c.special === 'charm' && e.charmed <= 0) { e.charmed = 1; log(`💗【${c.name}】生效：${e.name} 下回合无法行动！`, 'good'); }
-    }
-  } else {
-    log(`💨 攻击掷出 ${r.total}，未达到 DC ${roll.dc}，落空了。`, 'bad');
+  if (!hitRes.success) {
+    hitRoll.verdict = { ok: false, crit: false, title: '未命中…', detail: `合计 ${hitRes.total} vs DC ${dc}` };
+    log(`💨 【${cardNames}】命中检定掷出 ${hitRes.total}（DC ${dc}），攻击落空。`, 'bad');
+    consumeCards(cards, { applyCd: true, fail: true });
+    b.attackDone = true; b.sel = []; b.player.atkBonus = 0;
+    G.busy = false;
+    render();
+    return;
   }
-  consumeCards(cards, { applyCd: true, fail: !hit });
+
+  // ——— ② 伤害幅度检定 ———
+  await sleep(180);
+  const dmgRoll = buildDamageCheck(cards);
+  const dmgRes = await showDice(dmgRoll, {
+    mode: 'damage', steps: ATK_STEPS, stepIndex: 1, crit: hitRes.crit,
+    title: '💥 第二阶段 · 伤害幅度检定',
+    subtitle: hitRes.crit ? '命中触发满点大成功 · 暴击生效：本次伤害 ×1.5（向上取整）' : '无 DC 幅度检定：骰子合计 + 固定加值 = 本次伤害',
+    stamps: { success: '⚔️ 造成伤害', crit: '💥 暴击！伤害 ×1.5' },
+    detail: res => `对 ${e.name} 造成 ${res.final} 点伤害`,
+    continueLabel: '造成伤害',
+  });
+  const dmg = dmgRes.final;
+  e.hp = Math.max(0, e.hp - dmg);
+  hitRoll.verdict = {
+    ok: true, crit: hitRes.crit,
+    title: hitRes.crit ? '大成功 · 暴击！' : '命中！',
+    detail: `伤害 ${dmg}${hitRes.crit ? '（暴击 ×1.5）' : ''}｜命中 ${hitRes.total} vs DC ${dc}`,
+  };
+  log(`🗡️ 【${cardNames}】命中检定掷出 ${hitRes.total}（DC ${dc}）→ 命中；伤害检定掷出 ${dmgRes.total}${hitRes.crit ? '，暴击 ×1.5' : ''}，造成 ${dmg} 点伤害。`, 'good');
+  for (const c of cards) {
+    if (c.special === 'expose' && e.exposedTurns <= 0) { e.exposedTurns = 2; log(`🐺【${c.name}】撕开破绽：敌人防御 DC -2（2 回合）。`, 'good'); }
+    if (c.special === 'charm' && e.charmed <= 0) { e.charmed = 1; log(`💗【${c.name}】生效：${e.name} 下回合无法行动！`, 'good'); }
+  }
+  consumeCards(cards, { applyCd: true, fail: false });
   b.attackDone = true; b.sel = []; b.player.atkBonus = 0;
+  Sound.hit();
   G.busy = false;
   if (e.hp <= 0) { winBattle(); return; }
   render();
+  flashUnit('enemy', `-${dmg}`, hitRes.crit ? 'crit' : 'hit');
 }
 
 /** 玩家治疗：幅度检定（1+1d2 之类），大成功额外 +2 */
@@ -169,16 +223,22 @@ async function doHeal() {
   const roll = buildHealCheck(card);
   G.busy = true; b.roll = roll; b.rollLive = true; roll.phase = 'rolling'; G.stats.checks++;
   render();
-  await animateRoll(roll, 'main');
-  const r = resolveRoll(roll); roll.res = r; roll.phase = 'done';
-  G.stats.rolls += roll.dice.length; if (r.crit) G.stats.crits++;
-  const amount = r.amount + (r.crit ? 2 : 0);
-  roll.verdict = { ok: true, crit: r.crit, title: r.crit ? '大成功！' : '治疗完成', detail: `回复 ${amount} 点生命${r.crit ? '（大成功额外 +2）' : ''}` };
+  const res = await showDice(roll, {
+    mode: 'heal',
+    title: '💚 治疗 · 幅度检定',
+    subtitle: `【${card.name}】无 DC：骰子合计 + 固定加值 = 回复量（满点大成功额外 +2）`,
+    stamps: { success: '💚 治疗完成', crit: '✨ 大成功！额外 +2' },
+    detail: r => `回复 ${r.final} 点生命`,
+    continueLabel: '接受治疗',
+  });
+  const amount = res.final;
+  roll.verdict = { ok: true, crit: res.crit, title: res.crit ? '大成功！' : '治疗完成', detail: `回复 ${amount} 点生命${res.crit ? '（大成功额外 +2）' : ''}` };
   healPlayer(amount);
   consumeCards([card], { applyCd: true });   // 技能治疗卡进入冷却；消耗品扣次数
   b.healDone = true; b.sel = [];
   G.busy = false;
   render();
+  flashUnit('player', `+${amount}`, 'heal');
 }
 
 /** 结束玩家回合 → 敌人回合 */
@@ -202,7 +262,9 @@ async function enemyTurn() {
   const card = e.draw.shift();
   e.discard.push(card);
   b.reveal = card; b.roll = null;
+  log(`🎴 ${e.name} 翻出行为卡【${card.name}】：${card.desc}。`, 'sys');
   render();
+  Sound.flip();
   await sleep(850);
 
   if (e.charmed > 0) {
@@ -219,32 +281,63 @@ async function enemyTurn() {
 async function runEnemyCard(card) {
   const b = G.battle, e = b.enemy;
   if (card.type === 'attack') {
-    const mods = [];
-    if (e.charge) mods.push({ label: '蓄力', value: e.charge, amount: true });
-    const roll = buildCheck({ cards: [], attrKey: e.attr.key, attrBonus: e.attr.value,
-                              baseDice: card.dice, baseFlat: card.bonus || 0, dc: playerDodgeDC(), mods });
-    roll.kind = 'enemy-attack';
-    roll.title = `💥 ${e.name} 的【${card.name}】 vs 你的闪避 DC ${roll.dc}`;
-    b.roll = roll; b.rollLive = true; roll.phase = 'rolling'; G.stats.checks++;
+    const charge = e.charge;
+    const steps = [`${e.name} 命中检定`, `${e.name} 伤害幅度`];
+
+    // ——— ① 敌方命中检定（对抗你的闪避 DC） ———
+    const hitRoll = buildCheck({ cards: [], attrKey: e.attr.key, attrBonus: e.attr.value,
+      baseDice: card.dice, baseFlat: card.bonus || 0, dc: playerDodgeDC(),
+      mods: charge ? [{ label: '蓄力', value: charge }] : [] });
+    hitRoll.kind = 'enemy-attack';
+    hitRoll.dice.forEach(d => { if (d.label === '基础') d.label = card.name; });
+    hitRoll.title = `💥 ${e.name} 的【${card.name}】命中检定 vs 你的闪避 DC ${hitRoll.dc}`;
+    b.roll = hitRoll; b.rollLive = true; hitRoll.phase = 'rolling'; G.stats.checks++;
     render();
-    await animateRoll(roll, 'main');
-    const r = resolveRoll(roll); roll.res = r; roll.phase = 'done';
-    G.stats.rolls += roll.dice.length; if (r.crit) G.stats.crits++;
-    const hit = r.total >= roll.dc;
-    const dmg = hit ? r.amount * (r.crit ? 2 : 1) : 0;
-    roll.verdict = {
-      ok: hit, crit: r.crit,
-      title: hit ? (r.crit ? '大成功 · 暴击！' : '命中！') : '你闪开了！',
-      detail: hit ? `你受到 ${dmg} 点伤害` : '毫发无伤',
-    };
-    render();
-    await sleep(900);
-    if (hit) damagePlayer(dmg, `${e.name} 的【${card.name}】`);
-    else log(`💨 ${e.name} 的【${card.name}】掷出 ${r.total}，未达到你的闪避 DC ${roll.dc}。`, 'good');
-    e.charge = 0;
+    const hitRes = await showDice(hitRoll, {
+      mode: 'check', steps, stepIndex: 0,
+      title: `💥 敌方第一阶段 · ${e.name}【${card.name}】`,
+      subtitle: `${e.name} ➜ 你 ｜ 合计 ≥ 你的闪避 DC ${hitRoll.dc} 即被命中（满点骰每颗 +1）`,
+      dcLabel: '闪避 DC',
+      stamps: { success: '💥 敌方命中！', crit: '💥 大成功 · 暴击！', fail: '💨 你闪开了！' },
+      detail: res => res.success
+        ? (res.crit ? `敌方满点暴击（+${res.critBonus}）：进入伤害检定，伤害 ×1.5！` : '被击中，进入敌方伤害幅度检定')
+        : `敌方合计 ${res.total}，未达到你的闪避 DC ${hitRoll.dc}`,
+      continueLabel: res => res.success ? '继续 → 敌方伤害检定' : '确认闪避',
+    });
+
+    if (!hitRes.success) {
+      hitRoll.verdict = { ok: false, crit: false, title: '你闪开了！', detail: `敌方合计 ${hitRes.total} vs 闪避 DC ${hitRoll.dc}` };
+      log(`💨 ${e.name} 的【${card.name}】命中检定掷出 ${hitRes.total}，未达到你的闪避 DC ${hitRoll.dc}。`, 'good');
+      e.charge = 0;
+    } else {
+      // ——— ② 敌方伤害幅度检定 ———
+      await sleep(180);
+      const dmgRoll = buildCheck({ cards: [], baseDice: card.dice, baseFlat: card.bonus || 0, dc: null,
+        mods: charge ? [{ label: '蓄力', value: charge, amount: true }] : [] });
+      dmgRoll.kind = 'enemy-damage';
+      dmgRoll.dice.forEach(d => { if (d.label === '基础') d.label = card.name; });
+      dmgRoll.title = `💥 ${e.name} 的【${card.name}】伤害幅度检定`;
+      const dmgRes = await showDice(dmgRoll, {
+        mode: 'damage', steps, stepIndex: 1, crit: hitRes.crit,
+        title: `💥 敌方第二阶段 · ${e.name}【${card.name}】伤害`,
+        subtitle: hitRes.crit ? '敌方命中大成功 · 暴击生效：本次伤害 ×1.5（向上取整）' : '无 DC 幅度检定：骰子合计 + 固定加值 = 你将受到的伤害',
+        stamps: { success: '🗡️ 敌方造成伤害', crit: '💥 暴击！伤害 ×1.5' },
+        detail: res => `你将受到 ${res.final} 点伤害${charge ? `（含蓄力 +${charge}）` : ''}`,
+        continueLabel: '承受伤害',
+      });
+      hitRoll.verdict = { ok: true, crit: hitRes.crit, title: hitRes.crit ? '暴击命中！' : '被命中！',
+        detail: `你受到 ${dmgRes.final} 点伤害${hitRes.crit ? '（暴击 ×1.5）' : ''}` };
+      damagePlayer(dmgRes.final, `${e.name} 的【${card.name}】`);
+      Sound.hit();
+      e.charge = 0;
+      render();
+      flashUnit('player', `-${dmgRes.final}`, hitRes.crit ? 'crit' : 'hit');
+      await sleep(260);
+    }
   } else if (card.type === 'charge') {
     e.charge += card.bonus || 0;
     log(`⚡ ${e.name}【${card.name}】蓄力！下一次攻击的检定与伤害 +${e.charge}。`, 'warn');
+    Sound.charge();
   } else if (card.type === 'debuff') {
     const eff = card.effect || {};
     if (eff.atkPenalty) b.player.atkPenalty = eff.atkPenalty;
@@ -253,6 +346,7 @@ async function runEnemyCard(card) {
     const res = await askPlayerCheck({
       title: `💗 抵抗【${card.name}】`,
       desc: `${e.name} 对你施放魅惑。掷 1d6 + 感知 + 所选卡牌，对抗意志 DC ${card.dc}。失败则下回合无法攻击。`,
+      subtitle: `${e.name} 对你施放【${card.name}】 ｜ 抵抗检定：合计 ≥ 意志 DC ${card.dc}`,
       attr: 'wis', baseDice: '1d6', dc: card.dc,
     });
     if (res.success) {
@@ -282,16 +376,22 @@ async function modalRoll() {
   roll.title = `${m.title} · 目标 DC ${m.dc}`;
   m.busy = true; m.roll = roll; roll.phase = 'rolling'; G.stats.checks++;
   render();
-  await animateRoll(roll, 'modal');
-  const r = resolveRoll(roll); roll.res = r; roll.phase = 'done';
-  G.stats.rolls += roll.dice.length; if (r.crit) G.stats.crits++;
-  const success = r.total >= m.dc;
-  roll.verdict = { ok: success, crit: r.crit, title: success ? (r.crit ? '大成功！' : '抵抗成功') : '抵抗失败', detail: `${r.total} vs DC ${m.dc}` };
+  const res = await showDice(roll, {
+    mode: 'check',
+    title: `🛡️ ${m.title}`,
+    subtitle: m.subtitle || `抵抗检定 ｜ 合计 ≥ DC ${m.dc} 即抵抗成功`,
+    dcLabel: '目标 DC',
+    stamps: { success: '🛡️ 抵抗成功！', crit: '✨ 大成功！', fail: '💔 抵抗失败…' },
+    detail: r => r.success ? (r.crit ? '大成功：额外获得有利效果！' : '成功抵挡了这次效果') : `合计 ${r.total}，还差 ${m.dc - r.total} 点`,
+    continueLabel: '确认抵抗结果',
+  });
+  const success = res.success;
+  roll.verdict = { ok: success, crit: res.crit, title: success ? (res.crit ? '大成功！' : '抵抗成功') : '抵抗失败', detail: `${res.total} vs DC ${m.dc}` };
   m.rolled = true;
-  m.result = { success, crit: r.crit, total: r.total };
+  m.result = { success, crit: res.crit, total: res.total };
   consumeCards(cards, { applyCd: false });
   m.busy = false;
-  render();
+  modalContinue();          // 演出已确认，直接收束回敌人回合结算
 }
 function modalContinue() {
   const m = G.modal;
@@ -305,6 +405,7 @@ function winBattle() {
   const e = G.battle.enemy;
   const def = ENEMIES[e.id];
   G.stats.kills++;
+  Sound.success();
   log(`🏆 击败了【${e.name}】！`, 'good');
   const gold = randInt(def.gold[0], def.gold[1]);
   G.player.gold += gold;

@@ -241,14 +241,49 @@ function convolveDists(sidesList) {
   }
   return dist;
 }
-/** 合计 ≥ dc 的概率（offset = 固定加值 + 属性加值） */
+/** 合计 ≥ dc 的概率（offset = 固定加值 + 属性加值；含满点加值） */
 function hitProbability(sidesList, offset, dc) {
-  const dist = convolveDists(sidesList);
-  let p = 0;
-  for (let k = 0; k < dist.length; k++) if (k + offset >= dc) p += dist[k];
-  return p;
+  return hitOdds(sidesList, offset, dc).hit;
 }
-/** 大成功概率：任意一颗骰子掷出满点 */
+
+/**
+ * 暴击（大成功）规则：
+ *  - 满点：任意一颗骰子掷出满点 → 该骰让「检定合计」+1（首颗 +1，每多一颗满点骰再 +1，即满点加值 = 满点骰数）
+ *  - 暴击：命中检定命中且含满点骰 → 本次伤害 ×1.5（向上取整）
+ */
+const CRIT_BONUS_PER_DIE = 1;
+const CRIT_MULT = 1.5;
+function critBonusOf(maxCount) { return maxCount * CRIT_BONUS_PER_DIE; }
+function critDamage(amount) { return Math.ceil(amount * CRIT_MULT); }
+
+/**
+ * 一次掷骰的命中概率（含满点加值）：
+ *  - hit     : P(骰点和 + offset + 满点加值 ≥ dc)
+ *  - critHit : 其中含满点骰（即「命中且暴击」）的概率
+ */
+function hitOdds(sidesList, offset, dc) {
+  if (!sidesList.length) return { hit: offset >= dc ? 1 : 0, critHit: 0 };
+  let states = new Map([['0:0', 1]]);                 // key = 骰点和:满点骰数 → 概率
+  for (const s of sidesList) {
+    const next = new Map();
+    for (const [key, p] of states) {
+      const [sum, cnt] = key.split(':').map(Number);
+      for (let v = 1; v <= s; v++) {
+        const k = (sum + v) + ':' + (cnt + (v === s ? 1 : 0));
+        next.set(k, (next.get(k) || 0) + p / s);
+      }
+    }
+    states = next;
+  }
+  let hit = 0, critHit = 0;
+  for (const [key, p] of states) {
+    const [sum, cnt] = key.split(':').map(Number);
+    if (sum + offset + critBonusOf(cnt) >= dc) { hit += p; if (cnt > 0) critHit += p; }
+  }
+  return { hit, critHit };
+}
+
+/** 满点概率：任意一颗骰子掷出满点 */
 function critProbability(sidesList) {
   return sidesList.length ? 1 - sidesList.reduce((acc, s) => acc * (1 - 1 / s), 1) : 0;
 }
@@ -259,25 +294,30 @@ function rollFormulaAmount(str) {
   return sum;
 }
 
-/** 逐颗掷骰动画：把结果写进 roll.results，并给满点骰子加高亮 */
+/** 逐颗掷骰动画（教程页内联骰盘用）：把结果写进 roll.results，并给满点骰子加高亮 */
 async function animateRoll(roll, trayId = 'main') {
   const results = roll.dice.map(d => randInt(1, d.sides));
   const tray = document.getElementById('tray-' + trayId);
   if (!tray || !roll.dice.length) { roll.results = results; await sleep(320); return results; }
   const els = Array.from(tray.querySelectorAll('.die'));
+  const sfx = typeof Sound !== 'undefined';
+  if (sfx) Sound.throwDice();
   els.forEach(el => el.classList.add('rolling'));
   const timer = setInterval(() => {
+    if (sfx) Sound.diceTick();
     els.forEach((el, i) => {
       if (!el.classList.contains('landed')) el.querySelector('.face').textContent = randInt(1, roll.dice[i].sides);
     });
-  }, 60);
+  }, 65);
   for (let i = 0; i < els.length; i++) {              // 一颗一颗落定
-    await sleep(360 + Math.random() * 160);
+    await sleep(380 + Math.random() * 160);
     const el = els[i];
     el.classList.remove('rolling');
     el.classList.add('landed');
     el.querySelector('.face').textContent = results[i];
-    if (results[i] === roll.dice[i].sides) el.classList.add('crit');
+    const isMax = results[i] === roll.dice[i].sides;
+    if (isMax) el.classList.add('crit');
+    if (sfx) Sound.diceLand(isMax);
   }
   clearInterval(timer);
   roll.results = results;
@@ -313,20 +353,26 @@ function buildCheck({ cards = [], attrKey = null, attrBonus = 0, baseDice = null
 
   const sidesList = dice.map(d => d.sides);
   const expectDice = sidesList.reduce((s, x) => s + (x + 1) / 2, 0);
+  const critExpect = sidesList.reduce((s, x) => s + 1 / x, 0) * CRIT_BONUS_PER_DIE;   // 满点加值期望
+  const odds = dc == null ? null : hitOdds(sidesList, checkFlat + attrBonus, dc);
   return {
     dice, cards, checkFlat, amountFlat, attrKey, attrBonus, dc, mods,
-    expect: expectDice + checkFlat + attrBonus,          // 合计期望
-    amountExpect: expectDice + amountFlat,               // 效果（伤害/治疗）期望
-    hitProb: dc == null ? null : hitProbability(sidesList, checkFlat + attrBonus, dc),
-    critProb: critProbability(sidesList),
+    expect: expectDice + checkFlat + attrBonus + (dc == null ? 0 : critExpect),   // 合计期望（对抗检定含满点加值）
+    amountExpect: expectDice + amountFlat,                                        // 效果（伤害/治疗）期望
+    hitProb: odds ? odds.hit : null,                                              // 命中率（含满点加值）
+    critHitProb: odds ? odds.critHit : null,                                      // 暴击率（命中且含满点骰）
+    critProb: critProbability(sidesList),                                         // 满点率（任一骰满点）
     results: null, res: null, verdict: null, phase: 'preview',
   };
 }
 
-/** 结算一次已掷出的检定 */
+/** 结算一次已掷出的检定（满点骰让合计 +1/颗；暴击伤害 ×1.5 向上取整，是否暴击由命中阶段决定） */
 function resolveRoll(roll) {
-  const diceSum = (roll.results || []).reduce((a, b) => a + b, 0);
-  const total = diceSum + roll.checkFlat + roll.attrBonus;                 // 对抗检定的合计
-  const crit = (roll.results || []).some((v, i) => v === roll.dice[i].sides); // 大成功：任一骰子满点
-  return { diceSum, total, crit, amount: diceSum + roll.amountFlat };      // 幅度检定的效果大小
+  const results = roll.results || [];
+  const diceSum = results.reduce((a, b) => a + b, 0);
+  const maxCount = results.filter((v, i) => v === roll.dice[i].sides).length;
+  const critBonus = critBonusOf(maxCount);
+  const total = diceSum + roll.checkFlat + roll.attrBonus + critBonus;      // 对抗检定的合计（含满点加值）
+  const amount = diceSum + roll.amountFlat;                                 // 幅度检定的效果大小
+  return { diceSum, total, crit: maxCount > 0, maxCount, critBonus, amount, amountCrit: critDamage(amount) };
 }

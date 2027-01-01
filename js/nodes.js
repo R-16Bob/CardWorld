@@ -22,16 +22,21 @@ async function eventRoll() {
   const roll = buildEventCheck(cards);
   G.busy = true; ge.roll = roll; roll.phase = 'rolling'; G.stats.checks++;
   render();
-  await animateRoll(roll, 'main');
-  const r = resolveRoll(roll); roll.res = r; roll.phase = 'done';
-  G.stats.rolls += roll.dice.length; if (r.crit) G.stats.crits++;
-
-  const success = r.total >= ev.check.dc;
-  const outcome = r.crit ? Object.assign({}, ev.success, ev.crit) : success ? ev.success : ev.fail;
+  const res = await showDice(roll, {
+    mode: 'check', critAny: true,
+    title: `🎲 ${ev.name} · ${ATTRS[ev.check.attr].name}检定`,
+    subtitle: `${ev.check.label} ｜ 合计 ≥ DC ${ev.check.dc} 即成功（满点骰每颗 +1，大成功追加奖励）`,
+    dcLabel: '目标 DC',
+    stamps: { success: '✅ 检定成功', crit: '✨ 大成功！', fail: '❌ 检定失败' },
+    detail: r => r.crit ? '满点大成功：触发追加奖励！' : r.success ? '检定通过，揭晓结果' : `合计 ${r.total}，未达到 DC ${ev.check.dc}`,
+    continueLabel: '揭晓事件结果',
+  });
+  const success = res.success;
+  const outcome = res.crit ? Object.assign({}, ev.success, ev.crit) : success ? ev.success : ev.fail;
   roll.verdict = {
-    ok: success, crit: r.crit,
-    title: r.crit ? '大成功！' : success ? '检定成功' : '检定失败',
-    detail: `${r.total} vs DC ${ev.check.dc}`,
+    ok: success, crit: res.crit,
+    title: res.crit ? '大成功！' : success ? '检定成功' : '检定失败',
+    detail: `${res.total} vs DC ${ev.check.dc}`,
   };
   const notes = [];
   const p = G.player;
@@ -94,12 +99,18 @@ async function campRest() {
   roll.title = '⛺ 休整 · 幅度检定 6+1d4';
   G.busy = true; c.roll = roll; roll.phase = 'rolling';
   render();
-  await animateRoll(roll, 'main');
-  const r = resolveRoll(roll); roll.res = r; roll.phase = 'done';
-  const amount = r.amount + (r.crit ? 2 : 0);
-  roll.verdict = { ok: true, crit: r.crit, title: r.crit ? '大成功！' : '休整完毕', detail: `回复 ${amount} 点生命${r.crit ? '（大成功额外 +2）' : ''}` };
+  const res = await showDice(roll, {
+    mode: 'heal',
+    title: '⛺ 营地休整 · 幅度检定',
+    subtitle: '无 DC：6 + 1d4 决定回复量（满点大成功额外 +2）',
+    stamps: { success: '⛺ 休整完毕', crit: '✨ 大成功！额外 +2' },
+    detail: r => `回复 ${r.final} 点生命`,
+    continueLabel: '确认休整',
+  });
+  const amount = res.final;
+  roll.verdict = { ok: true, crit: res.crit, title: res.crit ? '大成功！' : '休整完毕', detail: `回复 ${amount} 点生命${res.crit ? '（大成功额外 +2）' : ''}` };
   healPlayer(amount);
-  c.done = true; c.text = `你睡了一觉，回复了生命。`;
+  c.done = true; c.text = `你睡了一觉，回复了 ${amount} 点生命。`;
   G.busy = false;
   render();
 }

@@ -64,9 +64,13 @@ function viewFormula(roll) {
   if (roll.attrKey) chips.push(`<span class="fchip attr">${ATTRS[roll.attrKey].icon} ${ATTRS[roll.attrKey].name} ${roll.attrBonus}<small>属性加值</small></span>`);
   for (const m of (roll.mods || [])) chips.push(`<span class="fchip mod">${m.value > 0 ? '+' : ''}${m.value}<small>${m.label}</small></span>`);
   const stats = [`合计期望 <b>${roll.expect.toFixed(1)}</b>`];
-  if (roll.dc != null) stats.push(`命中率 <b>${Math.round(roll.hitProb * 100)}%</b>`);
+  if (roll.dc != null) {
+    stats.push(`<span title="含满点加值：每颗满点骰让合计 +1">命中率 <b>${Math.round(roll.hitProb * 100)}%</b></span>`);
+    stats.push(`<span title="命中且至少一颗骰子满点">暴击率 <b>${Math.round(roll.critHitProb * 100)}%</b></span>`);
+  } else {
+    stats.push(`<span title="任一骰子掷出满点">满点率 <b>${Math.round(roll.critProb * 100)}%</b></span>`);
+  }
   stats.push(`效果期望 <b>${roll.amountExpect.toFixed(1)}</b>`);
-  stats.push(`大成功率 <b>${Math.round(roll.critProb * 100)}%</b>`);
   return `<div class="formula">${chips.join('<span class="plus">＋</span>') || '<span class="hint">（无骰子、无加值）</span>'}</div>
     <div class="formula-stats">${stats.map(s => `<span>${s}</span>`).join('')}</div>`;
 }
@@ -91,6 +95,7 @@ function viewVerdict(roll) {
   let sum = `骰子合计 <b>${r.diceSum}</b>`;
   if (roll.attrKey) sum += ` ＋ ${ATTRS[roll.attrKey].name} ${roll.attrBonus}`;
   if (roll.checkFlat) sum += ` ＋ 加值 ${roll.checkFlat}`;
+  if (roll.dc != null && r.critBonus) sum += ` ＋ 满点 ${r.critBonus}`;
   sum += ` ＝ <b class="big">${r.total}</b>`;
   if (roll.dc != null) sum += `<span class="vs">vs DC ${roll.dc}</span>`;
   let bar = '';
@@ -135,6 +140,7 @@ function viewHeader() {
       <button class="btn small" data-act="deck">卡组</button>
       <button class="btn small" data-act="codex">图鉴</button>
       <button class="btn small" data-act="rules">规则</button>
+      <button class="btn small" data-act="toggle-sound" title="开关掷骰与战斗音效">${Sound.enabled ? '🔊 音效' : '🔇 静音'}</button>
       <button class="btn small" data-act="tut-open">🎓 教程</button>
     </div>
   </header>`;
@@ -293,11 +299,12 @@ function viewBattle() {
     <div class="check-panel">
       <div class="check-title">${roll ? roll.title : '🎲 检定区'}
         <span class="limit">本回合：攻击/技能卡 ${atkCount}/3 · 治疗 ${b.healDone ? 1 : 0}/1${b.attackDone ? ' · 攻击已执行' : ''}</span></div>
+      <div class="flow-hint">🎬 掷骰演出：<b>① 攻击命中检定</b>（vs 防御 DC）<span class="farrow">➜</span><b>② 伤害幅度检定</b>（决定伤害）——每一步掷骰动画结束后，点按钮确认才会继续。</div>
       ${viewFormula(roll)}
       ${viewTray(roll, 'main')}
       ${viewVerdict(roll)}
       <div class="actions" style="margin-top:10px">
-        <button class="btn primary" data-act="roll-attack" ${playerTurn && !isHeal && atkCount > 0 ? '' : 'disabled'}>🎲 掷骰攻击</button>
+        <button class="btn primary" data-act="roll-attack" ${playerTurn && !isHeal && atkCount > 0 ? '' : 'disabled'}>🎲 掷骰攻击（命中 ➜ 伤害）</button>
         <button class="btn primary" data-act="roll-heal" ${playerTurn && isHeal ? '' : 'disabled'}>💚 掷骰治疗</button>
         <button class="btn" data-act="end-turn" ${playerTurn ? '' : 'disabled'}>结束回合 ⏭</button>
       </div>
@@ -433,15 +440,24 @@ const RULES_HTML = `
   <h3>🎲 核心规则</h3>
   <ul>
     <li><b>卡牌即骰子</b>：检定时点选卡牌组合，每张卡提供骰子（如 <code>1d4</code>）或固定加值（如 <code>+1</code>）。</li>
-    <li><b>对抗检定</b>（有 DC）：攻击、事件、抵抗魅惑。<code>骰子合计 + 卡牌固定加值 + 修正卡 + 属性加值（一次） ≥ DC</code> 即成功。</li>
+    <li><b>对抗检定</b>（有 DC）：攻击命中、事件、抵抗魅惑。<code>骰子合计 + 卡牌固定加值 + 修正卡 + 属性加值（一次） + 满点加值 ≥ DC</code> 即成功。</li>
     <li><b>幅度检定</b>（无 DC）：伤害、治疗、营地休整。骰子决定效果大小，不会失败，且不加属性与修正卡。</li>
-    <li><b>大成功</b>：任意一颗骰子掷出满点 → 攻击暴击（伤害 ×2）、治疗额外 +2、事件追加奖励。</li>
+    <li><b>大成功（满点）</b>：任意骰子掷出满点 → 每颗满点骰让命中检定合计 <b>+1</b>（首颗 +1、每多一颗满点骰再 +1，2 颗同满点 = +2，可把差 1~2 点的掷骰救成命中）；命中且满点即<b>暴击</b>：本次伤害 <b>×1.5</b>（向上取整）。治疗额外 +2、事件追加奖励。</li>
     <li><b>属性加值</b>：每次检定只加一次，取所选卡牌中你属性最高的那一项（事件检定由事件指定属性）。</li>
+  </ul>
+  <h3>🎬 掷骰演出（敌我通用）</h3>
+  <ul>
+    <li><b>两次检定</b>：攻击拆成 <b>① 攻击命中检定</b>（vs 防御/闪避 DC）→ <b>② 伤害幅度检定</b>（无 DC，决定伤害）。敌我攻击都走这两步。</li>
+    <li><b>先看动画再看结果</b>：骰子会先被抛入骰盘、逐颗翻滚、逐颗落定（带音效），落定后才显示合计、对比条与判定印章。</li>
+    <li><b>确认才继续</b>：每次掷骰结束后必须点击按钮（如「继续 → 伤害幅度检定」「造成伤害」「承受伤害」）才会推进流程，不会自动跳过。</li>
+    <li><b>音效</b>：顶栏「🔊 音效 / 🔇 静音」可随时开关；首次点击页面后音效解锁。</li>
   </ul>
   <h3>📐 一个完整例子</h3>
   <p>猫娘敏捷 3，打史莱姆娘（防御 DC 8），选 <b>豹爪靴 1d4 ＋ 小刀 1d2 ＋ 幸运符 +1</b>：
-    对抗合计 = <code>1d4 + 1d2 + 1 + 3</code>，期望 8.0，命中率 <b>62.5%</b>，大成功率 <b>62.5%</b>。
-    若掷出 3 和 2 → 合计 9 ≥ 8 命中，伤害 = 骰子合计 5（敏捷与幸运符只加命中、不加伤害）。</p>
+    基础合计 = <code>1d4 + 1d2 + 1 + 3</code>（基础期望 8.0）。每颗满点骰再让合计 +1 → 合计期望 8.75、<b>命中率 75%</b>、<b>暴击率 62.5%</b>。
+    例：掷出 1d4=3、1d2=1（无满点）→ 合计 8 ≥ 8 命中（普通命中）；第 2 步伤害检定重掷这组骰子，得 2 ＋ 1 → 伤害 3。
+    例：掷出 1d4=2、1d2=2 → 满点 1 颗（+1）→ 合计 9 ≥ 8，<b>暴击</b>；伤害检定重掷得 2 ＋ 2 = 4 → 4 × 1.5 = <b>6</b> 点伤害（若掷出 5 → 7.5 → 向上取整 8）。
+    满点加值与暴击只看<b>命中检定</b>；伤害检定只负责决定基础伤害。</p>
   <h3>🃏 三类卡牌</h3>
   <ul>
     <li><b>装备</b>（蓝）：永久存在，无限次提供骰子。</li>
@@ -452,7 +468,8 @@ const RULES_HTML = `
   <ul>
     <li>每回合最多打出 <b>3 张攻击/技能卡 ＋ 1 张修正卡</b>（合成一次攻击检定），以及 <b>1 张治疗卡</b>（与攻击互斥）。</li>
     <li>敌人每回合从行为牌堆翻一张执行；可预览张数 = <code>1 + ⌊感知/2⌋</code>。</li>
-    <li>你的闪避 DC = <code>6 + 敏捷</code>（猫娘为 9）；敌人攻击合计 ≥ 闪避 DC 才命中。</li>
+    <li>你的闪避 DC = <code>6 + 敏捷</code>（猫娘为 9）；敌人攻击合计 ≥ 闪避 DC 才命中，命中后再掷伤害幅度检定。</li>
+    <li>治疗、营地休整与事件检定同样使用掷骰演出弹窗，点确认后生效。</li>
   </ul>
   <h3>🗺 地图</h3>
   <ul><li>分支随机生成：战斗、精英、商店、事件、营地，第七层是首领。只能沿连线前进。牌组上限 ${MAX_DECK} 张，商店移除卡牌 ${SHOP_REMOVE_PRICE} 金币。</li></ul>`;
@@ -506,7 +523,12 @@ function render() {
   const app = document.getElementById('app');
   if (!app) return;
   if (T && T.active && (T.step < 7 || !T.practiceStarted)) {
+    const prevMain = app.querySelector('.tut-main');
+    const keepTop = (prevMain && T._renderStep === T.step) ? prevMain.scrollTop : 0;   // 同一步骤内重绘保留滚动位置
     app.innerHTML = viewTutorial();
+    const nextMain = app.querySelector('.tut-main');
+    if (nextMain) nextMain.scrollTop = keepTop;
+    T._renderStep = T.step;
     return;
   }
   if (!G || G.screen === 'title') {

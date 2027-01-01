@@ -10,7 +10,7 @@ const TUTORIAL_STEPS = [
   { icon: '🧭', title: '认识界面与目标' },
   { icon: '🃏', title: '卡牌即骰子' },
   { icon: '🎯', title: '组合一次检定' },
-  { icon: '🎲', title: '掷骰与伤害结算' },
+  { icon: '🎲', title: '两段掷骰：命中→伤害' },
   { icon: '⚖️', title: '两类检定与属性' },
   { icon: '⚔️', title: '战斗规则测验' },
   { icon: '🗺️', title: '地图与资源决策' },
@@ -20,7 +20,7 @@ const TUTORIAL_STEPS = [
 const TUT_HOTSPOTS = [
   { k: 'header', icon: '🐱', name: '顶栏：属性与资源', text: `这里显示主角猫娘的 HP ${RACES.catgirl.hp}/${RACES.catgirl.hp}、六属性（力量1 / 敏捷3 / 体质1 / 智力1 / 感知2 / 魅力2）、被动「九命」、金币 20、牌组 6/10 与当前层数。点击「卡组」可随时查看全部卡牌，「规则」可看速查表。` },
   { k: 'map', icon: '🗺️', name: '分支地图', text: '共 7 层，只能沿连线走向下一层闪烁的节点。第 1~6 层随机出现战斗、精英、商店、事件、营地，第 7 层固定是首领「龙娘·绯炎」。把鼠标悬停在节点上可看到具体内容。' },
-  { k: 'check', icon: '🎲', name: '检定区', text: '游戏的核心：点选手牌后，这里实时显示骰子公式、合计期望、精确命中率、效果期望与大成功率；掷骰后显示每颗骰子点数、合计与 DC 对比条。' },
+  { k: 'check', icon: '🎲', name: '检定区', text: '游戏的核心：点选手牌后，这里实时显示骰子公式、合计期望（含满点加值）、精确命中率与暴击率、效果期望；掷骰后显示每颗骰子点数、合计与 DC 对比条。' },
   { k: 'hand', icon: '🃏', name: '手牌区', text: '你的整副牌组都在这里，点击选中/取消。蓝色是永久装备、绿色是消耗品（有次数）、粉色是技能卡（有冷却）、灰色「徒手攻击」是无限次保底动作。' },
   { k: 'log', icon: '📜', name: '战报', text: '按时间记录每次检定与结算，包括骰子结果、伤害、冷却与状态变化。卡住时翻翻战报，能看清失败原因。' },
   { k: 'intent', icon: '👁️', name: '敌人行为牌堆', text: '战斗时敌人每回合翻一张行为卡执行。感知 2 → 可预览 1 + ⌊2/2⌋ = 2 张；提前看到「蓄力」就该考虑防守或爆发。' },
@@ -45,7 +45,7 @@ const TUT_QUIZ = [
     q: 'Q2. 猫娘敏捷 3，闪避 DC = 6 + 敏捷 = 9。敌人攻击合计掷出 9，会命中吗？',
     opts: [['A', '命中，因为 ≥ DC 即成功'], ['B', '不命中，必须严格大于 DC'], ['C', '只有掷出满点大成功才命中']],
     right: 'A',
-    why: '正确！对抗检定统一判定「合计 ≥ DC 即成功」。9 ≥ 9 命中，会按敌人行为卡的伤害公式结算；大成功只是让伤害 ×2。',
+    why: '正确！对抗检定统一判定「合计 ≥ DC 即成功」。9 ≥ 9 命中，会按敌人行为卡的伤害公式结算；满点骰则让合计 +1/颗，命中且满点时伤害才 ×1.5。',
     wrongWhy: '所有对抗检定（攻击、敌人攻击、事件）都是「合计 ≥ DC 成功」，等于 DC 也算成功。',
   },
   {
@@ -71,7 +71,7 @@ const TUT_SCENARIOS = [
   {
     k: 'elite', icon: '💀', title: '硬闯精英（💀 蛛娘·夜歌）',
     verdict: '高风险高回报，但当前状态不太推荐。',
-    body: `精英 HP ${ENEMIES.spider.hp}、防御 DC 11，还会用「魅惑 vs 意志 DC11」让你下回合无法攻击；胜利可得 32~42 金币 + 稀有战利品。你只有 22 HP，且初始攻击期望约 8，打 DC 11 命中率偏低；建议先营地回血或商店补强后再来。`,
+    body: `精英 HP ${ENEMIES.spider.hp}、防御 DC 11，还会用「魅惑 vs 意志 DC11」让你下回合无法攻击；胜利可得 32~42 金币 + 稀有战利品。你只有 22 HP，且初始合计期望约 8.8，打 DC 11 命中率偏低；建议先营地回血或商店补强后再来。`,
   },
 ];
 
@@ -157,27 +157,62 @@ function buildTutCheck(list, deck) {
   return roll;
 }
 
-/** 实操掷骰：调用游戏真实的检定引擎与逐颗落定动画 */
+const TUT_ATK_STEPS = ['攻击命中检定', '伤害幅度检定'];
+
+/**
+ * 实操掷骰：与正式战斗完全一致的「两段演出 + 确认门」
+ *   ① 命中检定（vs 防御 DC，决定命中与暴击）→ 点确认
+ *   ② 命中后重掷同一组骰子做伤害幅度检定（只算骰子 + 固定加值）→ 点确认
+ */
 async function tutDoRoll() {
   if (!T || T.rollBusy) return;
   const cards = T.rollSel.map(u => T.rollDeck.find(c => c.uid === u)).filter(Boolean);
   if (!cards.some(c => c.kind === 'attack')) { toast('先点选至少一张攻击/技能卡'); return; }
-  const roll = buildTutCheck(T.rollSel, T.rollDeck);
-  T.rollBusy = true; T.rollObj = roll; T.rollResult = null; roll.phase = 'rolling';
+  const names = cards.map(c => c.name).join('＋');
+  T.rollBusy = true; T.rollResult = null;
+
+  // ——— ① 攻击命中检定 ———
+  const hitRoll = buildTutCheck(T.rollSel, T.rollDeck);
+  T.rollObj = hitRoll; hitRoll.phase = 'rolling';
   render();
-  await animateRoll(roll, 'tut');
-  const r = resolveRoll(roll);
-  roll.res = r; roll.phase = 'done';
-  const hit = r.total >= roll.dc;
-  const dmg = hit ? r.amount * (r.crit ? 2 : 1) : 0;
-  roll.verdict = {
-    ok: hit, crit: r.crit,
-    title: hit ? (r.crit ? '大成功 · 暴击！' : '命中！') : '未命中…',
-    detail: hit ? `伤害 ${dmg}${r.crit ? '（暴击 ×2）' : ''}` : '攻击被躲开 / 挡下',
+  const hitRes = await showDice(hitRoll, {
+    mode: 'check', steps: TUT_ATK_STEPS, stepIndex: 0,
+    title: '⚔️ 第一阶段 · 攻击命中检定',
+    subtitle: `你【${names}】 ➜ 史莱姆娘 ｜ 合计 ≥ 防御 DC ${hitRoll.dc} 即命中（满点骰每颗 +1）`,
+    dcLabel: '防御 DC',
+    stamps: { success: '✅ 命中！', crit: '✨ 大成功 · 暴击！', fail: '💨 未命中…' },
+    detail: res => res.success
+      ? (res.crit ? `满点大成功（+${res.critBonus}）：进入伤害检定，暴击伤害 ×1.5！` : '命中成立，进入伤害幅度检定')
+      : `合计 ${res.total}，还差 ${hitRoll.dc - res.total} 点`,
+    continueLabel: res => res.success ? '继续 → 伤害幅度检定' : '确认落空，收招',
+  });
+
+  if (!hitRes.success) {
+    hitRoll.verdict = { ok: false, crit: false, title: '未命中…', detail: `合计 ${hitRes.total} vs DC ${hitRoll.dc}` };
+    T.rollResult = { hitRes, dmgRes: null, hitRoll, dmgRoll: null, names };
+    T.rollBusy = false; T.rollCount++;
+    render();
+    return;
+  }
+
+  // ——— ② 伤害幅度检定 ———
+  await sleep(180);
+  const dmgRoll = buildDamageCheck(cards);
+  const dmgRes = await showDice(dmgRoll, {
+    mode: 'damage', steps: TUT_ATK_STEPS, stepIndex: 1, crit: hitRes.crit,
+    title: '💥 第二阶段 · 伤害幅度检定',
+    subtitle: hitRes.crit ? '命中触发满点大成功 · 暴击生效：本次伤害 ×1.5（向上取整）' : '无 DC 幅度检定：骰子合计 + 固定加值 = 本次伤害',
+    stamps: { success: '⚔️ 造成伤害', crit: '💥 暴击！伤害 ×1.5' },
+    detail: res => `本次攻击造成 ${res.final} 点伤害`,
+    continueLabel: '造成伤害',
+  });
+  hitRoll.verdict = {
+    ok: true, crit: hitRes.crit,
+    title: hitRes.crit ? '大成功 · 暴击！' : '命中！',
+    detail: `伤害 ${dmgRes.final}${hitRes.crit ? '（暴击 ×1.5）' : ''}｜命中 ${hitRes.total} vs DC ${hitRoll.dc}`,
   };
-  T.rollResult = { r, hit, dmg };
-  T.rollBusy = false;
-  T.rollCount++;
+  T.rollResult = { hitRes, dmgRes, hitRoll, dmgRoll, names };
+  T.rollBusy = false; T.rollCount++;
   render();
 }
 
@@ -242,7 +277,7 @@ function handleTutorialAction(el) {
     T.rollObj = null; T.rollResult = null;
     return goTutorialStep(3);
   }
-  if (a === 'tut-roll-card') { toggleTutCard(T.rollSel, d.uid, T.rollDeck); return render(); }
+  if (a === 'tut-roll-card') { toggleTutCard(T.rollSel, d.uid, T.rollDeck); T.rollObj = null; T.rollResult = null; return render(); }
   if (a === 'tut-roll') return tutDoRoll();
   if (a === 'tut-compare') { T.compareMode = d.mode; return render(); }
   if (a === 'tut-quiz') { T.quiz[d.q] = d.a; return render(); }
@@ -325,7 +360,7 @@ function viewTutStep1() {
         <div class="tut-kv">用途分类<b>${KIND_LABEL[def.kind]}${def.attr ? ' · ' + ATTRS[def.attr].name : ''}</b></div>
         <div class="tut-kv">公式<b><span class="tut-code">${cardFormula(def)}</span></b></div>
         <div class="tut-kv">骰子期望<b>${expect.toFixed(1)} 点</b></div>
-        <div class="tut-kv">掷出满点（大成功）概率<b>${Math.round(crit * 100)}%</b></div>
+        <div class="tut-kv">掷出满点（大成功）概率<b>${Math.round(crit * 100)}%</b>（每颗满点骰让合计 +1）</div>
         <div class="tut-kv">消耗代价<b>${def.type === 'equip' ? '无，永久' : def.type === 'consumable' ? `使用 ${def.uses} 次后移除` : `冷却 ${def.cd} 回合`}</b></div>
       </div>
       <p class="tut-hint">${def.desc}</p>
@@ -335,7 +370,7 @@ function viewTutStep1() {
       <tr><td>🟢 消耗品 consumable</td><td>有次数，用完从卡组消失；修正卡只加检定、不加伤害</td><td>幸运符 +1×3、飞镖 1d6×5、药水 1+1d2×2</td></tr>
       <tr><td>🩷 技能 skill</td><td>永不消失，使用后冷却；落空额外 +2 冷却</td><td>猫爪连击 2d4，冷却 3</td></tr>
     </table>
-    <div class="tut-callout warn"><b>为什么「小刀 1d2」值得留？</b> 期望只有 1.5，但任一骰子掷出满点就算大成功：<span class="tut-code">1d2</span> 满点率 50%，而 <span class="tut-code">1d4</span> 只有 25%。低面数骰子更常触发暴击（伤害 ×2）。</div>`;
+    <div class="tut-callout warn"><b>为什么「小刀 1d2」值得留？</b> 期望只有 1.5，但任一骰子掷出满点就算大成功：<span class="tut-code">1d2</span> 满点率 50%，而 <span class="tut-code">1d4</span> 只有 25%。低面数骰子更常让命中检定凑上满点加值，也更容易暴击（命中且满点 → 伤害 ×1.5）。</div>`;
 }
 
 /** 第 3 节：组合一次对抗检定（可点选） */
@@ -355,38 +390,72 @@ function viewTutStep2() {
     <div class="tut-formula-live"><div class="check-title">${roll.title}</div>${viewFormula(roll)}
       <div class="tut-hint">公式：<span class="tut-code">1d4 + 1d2</span>（卡牌骰子）＋ <span class="tut-code">1</span>（幸运符）＋ <span class="tut-code">3</span>（敏捷加值，只加一次）</div>
     </div>
-    ${target ? `<div class="tut-callout good"><b>算给我看</b>：1d4 期望 2.5，1d2 期望 1.5 → 骰子和期望 4.0；加固定 +1 与敏捷 +3 → 合计期望 <b>8.0</b>。
-      命中要求合计 ≥ 8，即两颗骰子之和 ≥ 4；8 种等可能组合里只有 (1,1)、(1,2)、(2,1) 这 3 种失败，5 种成功 → 命中率 <b>5/8 = 62.5%</b>；大成功率 = 1 − (3/4)×(1/2) = <b>62.5%</b>。</div>
+    ${target ? `<div class="tut-callout good"><b>算给我看</b>：1d4 期望 2.5，1d2 期望 1.5 → 骰子和期望 4.0；加固定 +1 与敏捷 +3 → 基础期望 8.0。
+      但任一骰子掷出满点，这颗骰就让合计 <b>+1</b>（1d4 贡献 0.25、1d2 贡献 0.5）→ 合计期望 <b>8.75</b>（界面显示 8.8）。
+      命中要求合计 ≥ 8：8 种等可能组合里只有 (1,1)→6 和 (2,1)→7 两种落空（(1,2) 靠 1d2 满点 +1 刚好凑到 8），6 种命中 → 命中率 <b>6/8 = 75%</b>；
+      其中 5 种含满点骰 → 暴击率 <b>5/8 = 62.5%</b>（只有 (3,1) 是普通命中，且两颗同时满点的 (4,2) 能拿到 +2）。</div>
       <div style="text-align:center;margin:12px 0"><button class="btn primary" data-act="tut-combo-goto-roll">带着这组牌去掷骰 →</button>
       <button class="btn small" data-act="tut-combo-reset">重新选牌</button></div>`
       : `<div class="tut-callout">💡 <b>属性加值规则</b>：同时打多张敏捷卡时，敏捷 +3 只加一次，不是每张卡都 +3。取所选卡牌中你属性最高的那一项（事件检定则由事件指定属性）。</div>`}`;
 }
 
-/** 第 4 节：真实掷骰与结算（可反复掷） */
+/** 第 4 节：两段掷骰演出（命中检定 → 伤害幅度检定，可反复掷） */
 function viewTutStep3() {
   const cards = T.rollDeck.map(c => viewCard(c, {
     action: 'tut-roll-card', uid: c.uid, selected: T.rollSel.includes(c.uid), small: true,
   })).join('');
-  const roll = T.rollObj || (T.rollSel.length ? buildTutCheck(T.rollSel, T.rollDeck) : null);
-  const res = T.rollResult;
+  const hitRoll = T.rollObj || (T.rollSel.length ? buildTutCheck(T.rollSel, T.rollDeck) : null);
+  const R = T.rollResult;
   const defaultHint = `<div class="tut-callout warn"><b>已为你预置推荐组合</b>：豹爪靴 + 小刀 + 幸运符；也可以取消/点选其他卡再掷。</div>`;
-  return `<h3>🎲 掷骰、大成功与伤害结算</h3>
-    <p class="tut-lead">点击「掷一次骰子」看逐颗落定动画。每次结果都不同，但概率与算式始终一致——建议连掷 2~3 次体会随机性。</p>
+
+  let calcHtml = '';
+  if (R) {
+    const h = R.hitRoll, hr = R.hitRes;
+    const hitParts = [`骰点 ${hr.results.join(' + ')} = ${hr.diceSum}`];
+    if (h.attrKey) hitParts.push(`${ATTRS[h.attrKey].name} +${h.attrBonus}`);
+    if (h.checkFlat) hitParts.push(`加值 +${h.checkFlat}`);
+    if (hr.critBonus) hitParts.push(`满点 +${hr.critBonus}`);
+    const hitLine = `<b>① 命中检定（对抗防御 DC ${h.dc}）</b>：${hitParts.join(' ＋ ')} ＝ <b>${hr.total}</b>，`
+      + (hr.success
+        ? `≥ ${h.dc} → ${hr.crit ? '<b>命中并暴击</b>（下一段伤害 ×1.5）' : '普通命中（下一段伤害不加倍）'}`
+        : `< ${h.dc}，落空`);
+    let dmgLine;
+    if (hr.success) {
+      const d = R.dmgRoll, dr = R.dmgRes;
+      const dmgExpr = [`骰点 ${dr.results.join(' + ')} = ${dr.diceSum}`];
+      if (d.amountFlat) dmgExpr.push(`固定加值 +${d.amountFlat}`);
+      const exact = dr.total * CRIT_MULT;
+      dmgLine = `<b>② 伤害幅度检定（无 DC）</b>：重掷同一组骰子，${dmgExpr.join(' ＋ ')} ＝ ${dr.total}，`
+        + (hr.crit
+          ? `命中暴击 → ${dr.total} × 1.5${Number.isInteger(exact) ? '' : '（向上取整）'} ＝ <b>${dr.final}</b> 点伤害`
+          : `未触发暴击，直接造成 <b>${dr.final}</b> 点伤害`);
+      dmgLine += `<br><b>注意：${h.attrKey ? ATTRS[h.attrKey].name + ' +' + h.attrBonus : '属性加值'}${h.checkFlat ? ' 与修正卡加值' : ''}只帮你过命中检定，不进入伤害检定。</b>`;
+    } else {
+      dmgLine = '<b>② 伤害幅度检定</b>：命中检定已经落空，不进行第二段（技能卡会额外 +2 回合冷却，消耗品仍照常扣次数）。';
+    }
+    calcHtml = `<div class="tut-callout ${hr.success ? 'good' : 'bad'}"><b>本次演算</b><br>${hitLine}<br>${dmgLine}</div>`;
+  }
+
+  const dmgChip = (R && R.hitRes.success && R.dmgRes)
+    ? `<div class="tut-stage-chip">② 伤害幅度检定：骰点 ${R.dmgRes.results.join(' + ')} ＝ ${R.dmgRes.total}${R.hitRes.crit ? ` × 1.5 → <b>${R.dmgRes.final}</b>` : ` → <b>${R.dmgRes.final}</b>`} 点伤害</div>`
+    : '';
+
+  return `<h3>🎲 两段掷骰：先判定命中，再决定伤害</h3>
+    <p class="tut-lead">一次攻击要掷两次骰子、点两次确认：① 与防御 DC 做对抗检定，决定<b>是否命中</b>、<b>是否暴击</b>；② 命中后重掷同一组骰子做伤害幅度检定，决定<b>打多疼</b>。骰子落定后流程会停住，点按钮才会继续——建议连掷 2~3 次体会两段的区别。</p>
     <div class="tut-task ${T.rollCount > 0 ? 'ok' : ''}"><span class="tick">${T.rollCount > 0 ? '✅' : '👉'}</span>
-      练习：点一次「🎲 掷一次骰子」（已掷 ${T.rollCount} 次）。</div>
+      练习：点「🎲 掷骰攻击」走完两段演出（已掷 ${T.rollCount} 次）。</div>
     ${!T.rollSel.length ? defaultHint : ''}
     <div class="tut-inline-cards">${cards}</div>
-    <div class="tut-formula-live"><div class="check-title">${roll ? roll.title : '🎲 检定区'}</div>
-      ${viewFormula(roll)}${viewTray(roll, 'tut')}${viewVerdict(roll)}
-      <div class="actions" style="margin-top:8px"><button class="btn primary" data-act="tut-roll" ${T.rollBusy ? 'disabled' : ''}>🎲 掷一次骰子</button></div>
+    <div class="tut-formula-live"><div class="check-title">${hitRoll ? hitRoll.title : '🎲 检定区'}</div>
+      ${viewFormula(hitRoll)}${viewTray(hitRoll, 'tut')}${viewVerdict(hitRoll)}${dmgChip}
+      <div class="actions" style="margin-top:8px"><button class="btn primary" data-act="tut-roll" ${T.rollBusy ? 'disabled' : ''}>🎲 掷骰攻击（两段检定）</button></div>
     </div>
-    ${res ? `<div class="tut-callout ${res.hit ? 'good' : 'bad'}">
-      <b>本次演算</b>：骰子 ${T.rollObj.results.join(' + ')} ＋ 幸运符 1 ＋ 敏捷 3 ＝ <b>${res.r.total}</b>，${res.hit ? `≥ DC 8，命中` : `< DC 8，落空`}。
-      ${res.hit ? `伤害 = 骰子合计 <b>${res.r.diceSum}</b>${res.r.crit ? ' × 2（大成功暴击）' : ''} = <b>${res.dmg}</b> 点。<b>注意：敏捷 +3 与幸运符 +1 只帮你命中，不增加伤害！</b>` : '技能卡落空会额外 +2 回合冷却；消耗品仍照常扣次数。'}
-    </div>` : ''}
+    ${calcHtml}
     <div class="tut-card"><h4>📐 固定例子（方便对照）</h4>
-      <p>假设 <span class="tut-code">1d4 = 3</span>、<span class="tut-code">1d2 = 2</span>：对抗合计 = 3 + 2 + 1 + 3 = <b>9 ≥ 8 → 命中</b>；伤害 = 3 + 2 = <b>5</b>。
-      若其中任一骰子掷出满点（1d4=4 或 1d2=2），则触发<b>大成功</b>，攻击伤害 <b>×2</b>；治疗额外 +2；事件追加奖励。</p>
+      <p>一次攻击 = <b>两次掷骰 + 两次确认</b>：① 命中检定（vs 防御 DC 8）→ 点「继续 → 伤害幅度检定」；② 伤害幅度检定（无 DC）→ 点「造成伤害」。落空时只有第 ① 段。</p>
+      <p>假设第 ① 段掷出 <span class="tut-code">1d4 = 3</span>、<span class="tut-code">1d2 = 1</span>（都没满点）：合计 = 3 + 1 + 1 + 3 = <b>8 ≥ 8 → 普通命中</b>（未暴击）。第 ② 段<b>重掷</b> 1d4 + 1d2，掷出多少就是多少伤害（例如 2 和 1 → 伤害 3）。</p>
+      <p>假设第 ① 段掷出 <span class="tut-code">1d4 = 2</span>、<span class="tut-code">1d2 = 2</span>：1d2 满点 → 合计 <b>+1</b>，2 + 2 + 1 + 3 + 1 = <b>9 ≥ 8 → 命中并暴击</b>；第 ② 段重掷得 2 + 2 = 4 → 4 × 1.5 = <b>6</b> 点伤害（重掷得 5 → 7.5 → 向上取整 8）。两颗同时满点（1d4=4、1d2=2）则 +2，合计 12。</p>
+      <p><b>满点加值</b>与<b>暴击</b>只看第 ① 段命中检定：每颗满点骰让合计 +1，命中且含满点骰才让第 ② 段伤害 ×1.5（向上取整）；第 ② 段自己掷出满点只是基础伤害高，不会再加倍。治疗与营地休整的大成功是额外 +2，事件则是追加奖励。</p>
     </div>`;
 }
 
@@ -411,8 +480,8 @@ function viewTutStep4() {
     <div class="tut-formula-live"><div class="check-title">${roll.title}</div>${viewFormula(roll)}</div>
     ${isAtk ? `<div class="tut-card"><h4>对抗检定：合计 ≥ DC 才成功</h4>
       <p>例子：<b>豹爪靴 1d4</b> ＋ <b>幸运符 +1</b> ＋ 敏捷 3，对抗史莱姆娘 DC 8。</p>
-      <p>公式 <span class="tut-code">1d4 + 1 + 3</span> → 合计 5~8，期望 6.5，命中率 <b>25%</b>（只有掷出 4 才到 8）。</p>
-      <p><b>伤害</b>用「幅度检定」另算：只取骰子点数 + 卡牌固定加值 = <span class="tut-code">1d4</span>（1~4），<b>不含</b>敏捷 +3 和幸运符 +1。命中且大成功时伤害 ×2。</p>
+      <p>公式 <span class="tut-code">1d4 + 1 + 3</span> → 基础合计 5~8，合计期望 6.75，命中率 <b>25%</b>（只有掷出满点 4，靠满点 +1 到 9 才够 DC 8，而且这一下直接是暴击）。</p>
+      <p><b>伤害</b>用「幅度检定」另算：只取骰子点数 + 卡牌固定加值 = <span class="tut-code">1d4</span>（1~4），<b>不含</b>敏捷 +3 和幸运符 +1。命中且满点（暴击）时伤害 <b>×1.5</b>（向上取整）。</p>
       <div class="tut-callout warn">结论：修正卡提高的是「命中率」，不是「伤害」。想打更疼，要多叠骰子或靠暴击。</div></div>`
       : `<div class="tut-card"><h4>幅度检定：骰子决定效果大小，不会失败</h4>
       <p>例子：<b>药水 1+1d2</b>，回复 <span class="tut-code">1 + 1d2</span> = 2~3 点，期望 <b>2.5</b>；掷出 1d2 满点（2）时大成功，额外 +2 → 回复 <b>5</b> 点。</p>

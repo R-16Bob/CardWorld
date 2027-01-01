@@ -118,3 +118,10 @@
 .tut-coach .cc-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .tut-finish{text-align:center;padding:20px;background:linear-gradient(135deg,#ecfbf6,#fff4f9);border-radius:16px;border:2px solid var(--mint)}
 .tut-finish .big{font-size:52px}
+
+/* 步骤 4：两段掷骰 —— 面板里的第二段（伤害幅度检定）结果条 */
+.tut-stage-chip{
+  margin-top:8px;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:700;
+  background:#fff2f1;border:1.5px solid #ffd0d6;color:#b23a52;
+}
+.tut-stage-chip b{color:#d92b4b;font-size:15px}

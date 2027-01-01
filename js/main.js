@@ -8,10 +8,11 @@ const ACTIONS = {
   'map-node': el => enterNode(+el.dataset.layer, +el.dataset.idx),
 
   // 战斗
-  'card': el => { toggleSelect(el.dataset.uid, battleCtx()); if (G.battle) G.battle.rollLive = false; render(); },
+  'card': el => { Sound.click(); toggleSelect(el.dataset.uid, battleCtx()); if (G.battle) G.battle.rollLive = false; render(); },
   'roll-attack': () => doAttack(),
   'roll-heal': () => doHeal(),
   'end-turn': () => endTurn(),
+  'toggle-sound': () => { Sound.toggle(); if (G) render(); },
 
   // 事件 / 商店 / 营地 / 奖励
   'event-card': el => { toggleSelect(el.dataset.uid, eventCtx()); render(); },
