@@ -1,6 +1,7 @@
 /* ============ 10. 主流程与事件绑定 ============ */
 const ACTIONS = {
-  'start': () => newGame(),
+  'start': () => newGame(G && G.race ? G.race : 'catgirl'),
+  'pick-race': el => { Sound.click(); if (G) { G.race = RACES[el.dataset.race] ? el.dataset.race : 'catgirl'; render(); } },
   'rules': () => { G.modal = { type: 'rules' }; render(); },
   'deck': () => { G.modal = { type: 'deck' }; render(); },
   'codex': () => { G.modal = { type: 'codex' }; render(); },
@@ -9,7 +10,8 @@ const ACTIONS = {
 
   // 战斗
   'card': el => { Sound.click(); toggleSelect(el.dataset.uid, battleCtx()); if (G.battle) G.battle.rollLive = false; render(); },
-  'roll-attack': () => doAttack(),
+  'roll-attack': () => doAttack('attack'),
+  'roll-charm': () => doAttack('charm'),
   'roll-heal': () => doHeal(),
   'end-turn': () => endTurn(),
   'toggle-sound': () => { Sound.toggle(); if (G) render(); },

@@ -21,7 +21,7 @@ const CARD_ORIGIN = {
   wolf_bite:     { tag: '战利品', from: '击败狼娘后缴获', tip: '敏捷 1d6+1，期望 4.5，满点率 16.7%。比飞镖稳定且永不消失，代价是冷却 2 回合。' },
   wolf_howl:     { tag: '战利品', from: '击败狼娘后缴获', tip: '力量 1d4，命中后敌人防御 DC -2（2 回合）。打高防精英/首领时先手开破绽收益很高。' },
   venom_fang:    { tag: '战利品', from: '击败精英「蛛娘·夜歌」后缴获', tip: '敏捷 1d6+2，期望 5.5，猫娘敏捷 +3 后合计 8~12，单卡打 DC 11 只有掷出 6 才命中（16.7%），适合与其它牌叠骰子一起打。' },
-  charm_eye:     { tag: '战利品 / 稀有', from: '击败精英「蛛娘·夜歌」后缴获；精英稀有掉落', tip: '魅力 1d4，命中让敌人下回合无法行动（跳过蓄力/大招极佳）。猫娘魅力 2，期望 4.5；冷却 4。' },
+  charm_eye:     { tag: '战利品 / 稀有', from: '击败精英「蛛娘·夜歌」后缴获；商店（75 金币）；精英稀有掉落', tip: '魅力 1d6。走魅惑通道 vs 敌人意志 DC 6~13；命中让敌人动摇：防御与意志 DC -2（2 回合），后续攻击/魅惑都更好中。猫娘魅力 2，单卡对史莱姆娘（意志 6）命中率 50%、其中暴击 16.7%，伤害期望仅 3.5——定位是控场，不是主输出。' },
   spider_silk:   { tag: '战利品 / 商店', from: '击败精英「蛛娘·夜歌」后缴获；商店（28 金币）', tip: '固定 +2 修正卡 ×3，比史莱姆凝胶次数更多，是冲击首领 DC 12 的稳健选择。' },
   dragon_breath: { tag: '战利品 / 稀有', from: '击败首领「龙娘·绯炎」后缴获；精英稀有掉落', tip: '智力 2d6+2，期望 9.0、满点率 30.6%。猫娘智力仅 1，通用卡里伤害上限最高但需智力型角色发挥。' },
 
@@ -44,9 +44,18 @@ const CARD_ORIGIN = {
   slime_acid:    { tag: '战利品', from: '击败史莱姆娘后缴获', tip: '智力 1d6 ×3。猫娘智力 1，适合混搭高属性骰子一起出，作为消耗品输出补充。' },
   moon_dew:      { tag: '商店 / 掉落', from: '商店（30 金币）；通用掉落', tip: '治疗 2+1d4，回复 3~6（期望 4.5）、满点率 25%（大成功回复 8），2 次使用，总量比绷带更高。' },
   flash_powder:  { tag: '商店 / 掉落', from: '商店（22 金币）；通用掉落', tip: '固定 +1 ×4，次数最多的修正卡；「猫影斗篷 + 小刀 + 闪光粉」打 DC 8 命中率 83.3%（两颗骰子任一颗满点还能再 +1 救场）。' },
+  apprentice_staff: { tag: '商店', from: '商店（45 金币）', tip: '智力 1d8 ×4，期望 4.5、满点率 12.5%。次数最多的法杖，靠续航取胜；猫娘智力 +1，单卡偏看运气，适合与敏捷卡叠骰子。' },
+  chant_staff:      { tag: '商店', from: '商店（50 金币）', tip: '智力 1d10 ×3，期望 5.5、满点率 10%。中段法杖，三次机会里赌一次高点。' },
+  starlight_staff:  { tag: '商店', from: '商店（56 金币）', tip: '智力 1d12 ×2，期望 6.5、满点率 8.3%。上限最高的法杖，但满点极少、掷出 1 也很伤，留给关键回合。' },
+  dragonword_staff: { tag: '商店', from: '商店（60 金币）', tip: '智力 2d6+2 ×1，期望 9.0、满点率 30.6%。一次性大法术：全游戏单卡最高期望之一，但只有一发。' },
   night_raid:    { tag: '稀有', from: '精英稀有掉落；商店（68 金币）', tip: '敏捷 1d6+1，冷却 3。猫娘敏捷 +3 后单卡打 DC 8 命中率 50%（掷出 6 即暴击）；命中后敌人防御 DC -2（2 回合），后续对 DC 6 命中率 83%。' },
   star_shot:     { tag: '稀有 / 战利品', from: '精英稀有掉落；商店（72 金币）；首领「龙娘·绯炎」战利品', tip: '智力 1d8+1，期望 5.5，冷却 3。猫娘智力 +1 时单卡打 DC 8 命中率 37.5%，混搭高属性卡后骰子池上限更高。' },
-  lullaby:       { tag: '稀有 / 战利品', from: '精英「蛛娘·夜歌」战利品；精英稀有掉落；商店（78 金币）', tip: '魅力 1d4，命中使敌人下回合无法行动，冷却 4。单出（1d4+魅力 2）对 DC 8 打不中，要与敏捷卡叠骰子出；命中即可打断首领「蓄力 → 龙息」。' },
+  lullaby:       { tag: '稀有 / 战利品', from: '精英「蛛娘·夜歌」战利品；精英稀有掉落；商店（78 金币）', tip: '魅力 2d3。两颗魅力骰参与命中（无优势骰），单卡对意志 6 命中 88.9%；伤害只取最高一颗（期望约 2.4），换来的是命中后让敌人下回合无法行动——打断首领「蓄力 → 龙息」的硬控。冷却 5 回合。' },
+  charm_sachet:  { tag: '商店 / 掉落', from: '商店（30 金币）；通用掉落', tip: '魅力 1d6 ×2，无附加效果。骰面大所以不配控制：伤害只取最高一颗（期望 3.5），定位是给非魅力开局角色补一张稳定的魅惑骰子。' },
+  dream_incense: { tag: '商店', from: '商店（42 金币）', tip: '魅力 2d3 ×1，命中后敌人意志 DC -1（2 回合）。点数大所以控制克制：只削意志、且只有 -1，用来给后续魅惑检定铺路。' },
+  blood_rose:    { tag: '商店 / 掉落 / 初始', from: '卡特琳娜初始卡组（×2）；商店（38 金币）；通用掉落', tip: '魅力 2d3 ×2，无附加效果。骰面大、两颗骰子满点率高（55.6%），但魅力骰伤害只取最高一颗（期望约 2.4），是纯粹的魅惑伤害补充。' },
+  parasol:       { tag: '专属初始装备', from: '卡特琳娜初始装备（唯一；魅力卡的装备例外，不进商店 / 掉落池）', tip: '魅力 1d5 永久装备（原本 1d6，前期命中太强已削）。卡特琳娜魅力 3 时对史莱姆娘（意志 6）命中 60%、其中暴击 20%；命中后目标下回合所有检定 -1（心悸）：敌方命中检定 -1，等于变相 +1 闪避；点数不大，控制也克制。' },
+  blood_feast:   { tag: '专属技能', from: '卡特琳娜初始技能（唯一，不进商店 / 掉落池）', tip: '敏捷 2d3+2（原为 1d6，方差偏大改为 2+2d3），冷却 4（原为魅力、冷却 3）。走普通攻击通道 vs 防御 DC，期望伤害 6.0（4~8）、满点率 55.6%；卡特琳娜敏捷 +2 时打史莱姆娘（防御 8）命中 66.7%、狼娘（防御 10）33.3%、精英 / 首领（11 / 12）11.1%。命中后回复造成伤害一半的生命（向下取整）：伤害 6 回 3、暴击 9 回 4、暴击 12 回 6。与阳伞的魅惑控制搭配，一张走防御、一张走意志，是卡特琳娜的续航核心。' },
   dragon_ward:   { tag: '稀有 / 战利品', from: '首领「龙娘·绯炎」战利品；精英稀有掉落；商店（85 金币）', tip: '治疗技能卡：回复 2+1d6（3~8，期望 5.5），大成功再 +2 → 10；不消耗，每 4 回合可用一次。' },
 };
 
@@ -61,20 +70,28 @@ function initCodex() {
 }
 initCodex();
 
-/** 计算一张卡在「猫娘当前属性 / 史莱姆娘 DC 8」参考场景下的数值 */
+/** 计算一张卡在「猫娘当前属性 / 史莱姆娘参考 DC」场景下的数值 */
 function codexStats(def) {
   const f = parseFormula(def.dice);
   const sides = [];
   f.groups.forEach(g => { for (let i = 0; i < g.count; i++) sides.push(g.sides); });
   const flat = f.flat + (def.bonus || 0);
-  const expect = sides.reduce((s, x) => s + (x + 1) / 2, 0) + flat;
-  const crit = critProbability(sides);
-  const attrs = (G && G.player && G.player.attrs) ? G.player.attrs : RACES.catgirl.attrs;
+  const isCharm = def.kind === 'attack' && def.attr === 'cha';
+  const dice = sides.map(s => ({ sides: s }));                     // 判定与普通骰一致，无优势骰
+  const expect = dice.reduce((s, d) => s + dieExpect(d.sides), 0) + flat;
+  const damageExpect = isCharm ? maxDiceExpect(sides) + flat : expect;   // 魅力伤害：只取最高一颗
+  const crit = critProbabilityDice(dice);
+  const attrs = (G && G.player && G.player.attrs) ? G.player.attrs : (RACES[(G && G.race) || 'catgirl'] || RACES.catgirl).attrs;
   const attrBonus = def.attr ? (attrs[def.attr] || 0) : 0;
+  const refDC = isCharm ? ENEMIES.slime.will : 8;                   // 魅力卡参考意志 DC 6，其他卡参考防御 DC 8
   const odds = (def.kind === 'attack' && sides.length)
-    ? hitOdds(sides, flat + attrBonus, 8)
+    ? hitOddsDice(dice, flat + attrBonus, refDC)
     : null;
-  return { sides, flat, expect, crit, hitVs8: odds ? odds.hit : null, critHitVs8: odds ? odds.critHit : null, attrBonus };
+  const sideCount = {};
+  sides.forEach(x => { sideCount[x] = (sideCount[x] || 0) + 1; });
+  const maxSides = Object.keys(sideCount).map(Number).sort((a, b) => b - a);
+  const diceLabel = maxSides.map(k => `${sideCount[k]}d${k}`).join(' + ');
+  return { sides, flat, expect, damageExpect, crit, hitVsRef: odds ? odds.hit : null, critHitVsRef: odds ? odds.critHit : null, attrBonus, isCharm, refDC, diceLabel, maxSides };
 }
 
 function ownedCount(id) {
@@ -142,28 +159,30 @@ function viewCodexDetail(id) {
     : `冷却 ${def.cd} 回合；落空额外 +2 冷却（永不消失）`;
   const formulaLabel = def.kind === 'mod' ? `+${def.bonus}（固定加值）`
     : def.kind === 'heal' ? `${def.bonus || 0}+${def.dice}（幅度检定）`
-    : `${def.dice || '—'}${def.bonus ? `+${def.bonus}` : ''}${def.attr ? ` · ${ATTRS[def.attr].name}检定` : ''}`;
+    : `${def.dice || '—'}${def.bonus ? `+${def.bonus}` : ''}${def.attr ? ` · ${ATTRS[def.attr].name}检定` : ''}${s.isCharm ? '（魅力通道）' : ''}`;
   const critText = s.sides.length
-    ? `${Math.round(s.crit * 100)}%（任一骰满点：${s.sides.map(x => 'd' + x).join(' / ')} 中至少一个掷出 ${s.sides.join(' 或 ')}）`
+    ? `${Math.round(s.crit * 100)}%（任一骰满点：${s.diceLabel} 中至少一颗掷出 ${s.maxSides.join(' 或 ')}）`
     : '不掷骰，无大成功';
-  const hitText = s.hitVs8 == null ? '—' : `${Math.round(s.hitVs8 * 100)}%`;
-  const critHitText = s.critHitVs8 == null ? '—' : `${Math.round(s.critHitVs8 * 100)}%`;
+  const hitText = s.hitVsRef == null ? '—' : `${Math.round(s.hitVsRef * 100)}%`;
+  const critHitText = s.critHitVsRef == null ? '—' : `${Math.round(s.critHitVsRef * 100)}%`;
   return `<div class="codex-detail-top">${viewCard(c, { small: true })}</div>
     <div class="codex-detail-info">
       <div class="codex-badge">${origin.tag}</div>
       <h4>📐 数值拆解</h4>
       <table class="tut-table">
         <tr><th>公式</th><td><span class="tut-code">${formulaLabel}</span></td></tr>
-        <tr><th>骰子</th><td>${s.sides.length ? s.sides.map(x => '1d' + x).join(' + ') : '无（固定加值）'}</td></tr>
-        <tr><th>期望</th><td><b>${s.expect.toFixed(1)}</b>${def.kind === 'attack' ? ' 点（不含属性加值）' : ''}</td></tr>
+        <tr><th>骰子</th><td>${s.sides.length ? (s.diceLabel + (s.isCharm ? '（判定无优势；伤害只取最高一颗）' : '')) : '无（固定加值）'}</td></tr>
+        <tr><th>期望</th><td>${s.isCharm
+          ? `<b>${s.expect.toFixed(1)}</b> 点（命中检定骰子期望，不含属性加值）<br><b>${s.damageExpect.toFixed(1)}</b> 点（伤害，魅力骰只取最高一颗）`
+          : `<b>${s.expect.toFixed(1)}</b>${def.kind === 'attack' ? ' 点（不含属性加值）' : ''}`}</td></tr>
         <tr><th>满点率（大成功）</th><td>${critText}</td></tr>
-        ${def.kind === 'attack' ? `<tr><th>参考命中率</th><td>${hitText} <small>（含满点加值，其中暴击 ${critHitText}；以 ${ATTRS[def.attr || 'str'].name} +${s.attrBonus} 对抗 DC 8 单卡计算）</small></td></tr>` : ''}
+        ${def.kind === 'attack' ? `<tr><th>参考命中率</th><td>${hitText} <small>（含满点加值，其中暴击 ${critHitText}；以 ${ATTRS[def.attr || 'str'].name} +${s.attrBonus} 对抗${s.isCharm ? '意志' : '防御'} DC ${s.refDC} 单卡计算）</small></td></tr>` : ''}
         <tr><th>代价</th><td>${cost}</td></tr>
         <tr><th>售价</th><td>🪙 ${def.price}</td></tr>
         <tr><th>获取途径</th><td>${origin.from}</td></tr>
         <tr><th>当前持有</th><td>${ownedCount(def.id) ? `<b>${ownedCount(def.id)} 张</b>` : '未持有'}</td></tr>
       </table>
-      ${def.kind === 'attack' ? `<p class="codex-hitnote">⚠️ 参考命中率是<b>仅打这一张卡</b>对抗 DC 8 的结果（已含满点加值：每颗满点骰 +1）；实战通常组合多张卡，例如「豹爪靴 + 小刀 + 幸运符」合计命中率 <b>75%</b>、其中暴击 <b>62.5%</b>。</p>` : ''}
+      ${def.kind === 'attack' ? `<p class="codex-hitnote">⚠️ 参考命中率是<b>仅打这一张卡</b>${s.isCharm ? '对抗史莱姆娘意志 DC 6' : '对抗 DC 8'}的结果（已含满点加值：每颗满点骰 +1）；实战通常组合多张卡，例如「豹爪靴 + 小刀 + 幸运符」合计命中率 <b>75%</b>、其中暴击 <b>62.5%</b>。${s.isCharm ? '<br>💗 魅力通道规则：选中任意魅力卡后只能对抗敌人<b>意志 DC</b>，属性加值固定用<b>魅力</b>；所有所选骰子参与命中（<b>没有优势骰</b>），但伤害阶段<b>魅力骰只计最高一颗</b>，其他属性骰照常相加。' : ''}</p>` : ''}
       <h4>💡 实战提示</h4>
       <p class="codex-tip">${origin.tip}</p>
       <p class="codex-desc">${def.desc}</p>

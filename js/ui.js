@@ -52,7 +52,7 @@ function viewHand({ ctx, sel = [], action = 'card', showBasic = false }) {
 
 /** 合计骰子公式 + 期望 + 命中率 */
 function viewFormula(roll) {
-  if (!roll) return `<div class="hint">点选卡牌组合检定：最多 3 张攻击/技能卡 + 1 张修正卡；治疗卡单独使用。</div>`;
+  if (!roll) return `<div class="hint">点选卡牌组合检定：最多 3 张攻击/技能卡 + 1 张修正卡；治疗卡单独使用。选中魅力卡会自动切换到 💗 魅惑通道（对抗意志 DC）。</div>`;
   const chips = [];
   const groups = [];
   for (const d of roll.dice) {
@@ -61,6 +61,7 @@ function viewFormula(roll) {
   }
   for (const g of groups) chips.push(`<span class="fchip die">🎲 ${g.count}d${g.sides}<small>${g.label}</small></span>`);
   for (const c of (roll.cards || [])) if (c.kind === 'mod') chips.push(`<span class="fchip mod">${c.icon || '🍀'} ${c.bonus}<small>${c.name}</small></span>`);
+  if (roll.charmMax) chips.push(`<span class="fchip charm">💗 取最高<small>魅力骰只计一颗</small></span>`);
   if (roll.attrKey) chips.push(`<span class="fchip attr">${ATTRS[roll.attrKey].icon} ${ATTRS[roll.attrKey].name} ${roll.attrBonus}<small>属性加值</small></span>`);
   for (const m of (roll.mods || [])) chips.push(`<span class="fchip mod">${m.value > 0 ? '+' : ''}${m.value}<small>${m.label}</small></span>`);
   const stats = [`合计期望 <b>${roll.expect.toFixed(1)}</b>`];
@@ -70,7 +71,7 @@ function viewFormula(roll) {
   } else {
     stats.push(`<span title="任一骰子掷出满点">满点率 <b>${Math.round(roll.critProb * 100)}%</b></span>`);
   }
-  stats.push(`效果期望 <b>${roll.amountExpect.toFixed(1)}</b>`);
+  stats.push(`<span${roll.charmMax ? ' title="魅力骰只取最高一颗，其他属性骰照常相加"' : ''}>效果期望 <b>${roll.amountExpect.toFixed(1)}</b>${roll.charmMax ? '（取高）' : ''}</span>`);
   return `<div class="formula">${chips.join('<span class="plus">＋</span>') || '<span class="hint">（无骰子、无加值）</span>'}</div>
     <div class="formula-stats">${stats.map(s => `<span>${s}</span>`).join('')}</div>`;
 }
@@ -153,7 +154,15 @@ function viewLog() {
 
 /* —— 标题页 —— */
 function viewTitle() {
-  const race = RACES.catgirl;
+  const raceKey = (G && RACES[G.race]) ? G.race : 'catgirl';
+  const race = RACES[raceKey];
+  const picker = RACE_ORDER.map(k => {
+    const r = RACES[k];
+    return `<button class="race-opt ${k === raceKey ? 'active' : ''}" data-act="pick-race" data-race="${k}">
+      ${portraitImg(r.img || 'hero', r.icon, 'portrait-race', r.name)}
+      <span class="race-opt-text"><b>${r.icon} ${r.name}</b><small>${r.blurb}</small></span>
+    </button>`;
+  }).join('');
   return `<div class="title-screen"><div class="title-card">
     <div class="title-portrait">
       ${portraitImg(race.img || 'hero', race.icon, 'portrait-hero', race.name)}
@@ -162,7 +171,9 @@ function viewTitle() {
     <h1>骰卡物语</h1>
     <p class="sub">卡牌构筑 × 骰子检定 的回合制 RPG</p>
     <p class="lore">在剑与魔法的异种族百合世界里，<br>一切道具皆卡牌，一切随机皆骰子。</p>
-    <div class="hero-preview">${race.icon} ${race.name} · HP ${race.hp} · 敏捷 3 / 感知 2 / 魅力 2 / 其余 1</div>
+    <div class="race-picker">${picker}</div>
+    <div class="race-desc">${race.desc || ''}</div>
+    <div class="hero-preview">${race.icon} ${race.name} · HP ${race.hp} · ${race.preview || ''}</div>
     <div class="actions">
       <button class="btn primary big" data-act="start">开始冒险</button>
       <button class="btn" data-act="tut-open">🎓 交互式教程（带实操）</button>
@@ -236,13 +247,16 @@ function viewBehaviorCard(c, role) {
 function viewBattle() {
   const b = G.battle, p = G.player, e = b.enemy;
   const dodge = playerDodgeDC();
-  const dc = e.dc - (e.exposedTurns > 0 ? 2 : 0);
+  const dc = enemyDefDC(e);
+  const willDc = enemyWillDC(e);
   const ctx = battleCtx();
   const selCards = b.sel.map(findCard).filter(Boolean);
   const isHeal = selCards.some(c => c.kind === 'heal');
+  const selCharm = selCards.some(c => c.kind === 'attack' && c.attr === 'cha');
   let roll = b.roll;
   if (b.phase === 'player' && selCards.length && !b.rollLive) {   // 选牌时实时预览；掷骰/结算时显示实际结果
-    roll = isHeal ? buildHealCheck(selCards.find(c => c.kind === 'heal')) : buildAttackCheck(selCards);
+    roll = isHeal ? buildHealCheck(selCards.find(c => c.kind === 'heal'))
+      : (selCharm ? buildCharmCheck(selCards) : buildAttackCheck(selCards));
   }
   const atkCount = selCards.filter(c => c.kind === 'attack').length;
   const showCount = previewCount();
@@ -259,7 +273,9 @@ function viewBattle() {
   // 敌人状态
   const eChips = [];
   if (e.charge) eChips.push(`<span class="chip warn">⚡ 蓄力 +${e.charge}</span>`);
-  if (e.exposedTurns > 0) eChips.push(`<span class="chip good">🐺 破绽：防御 -2（${e.exposedTurns} 回合）</span>`);
+  if (e.defDownTurns > 0) eChips.push(`<span class="chip good">🛡️ 防御 -${e.defDownVal}（${e.defDownTurns} 回合）</span>`);
+  if (e.willDownTurns > 0) eChips.push(`<span class="chip good">💫 意志 -${e.willDownVal}（${e.willDownTurns} 回合）</span>`);
+  if (e.daze > 0) eChips.push(`<span class="chip good">🌂 心悸：下回合检定 -1</span>`);
   if (e.charmed > 0) eChips.push(`<span class="chip good">💗 被魅惑：下回合无法行动</span>`);
   if (!eChips.length) eChips.push(`<span class="chip">状态正常</span>`);
 
@@ -285,7 +301,7 @@ function viewBattle() {
         <div class="unit-head">${portraitImg(e.img, e.icon, 'portrait-battle enemy', e.name)}
           <div><div class="u-name">${e.name} <span class="tier ${e.tier}">${TIER_LABEL[e.tier]}</span></div><div class="u-sub">${e.title}</div></div></div>
         <div class="hpbar enemy"><i style="width:${ePct}%"></i><span>HP ${e.hp}/${e.maxHp}</span></div>
-        <div class="u-stats"><span class="stat">🛡️ 防御 DC <b>${dc}</b></span><span class="stat">💪 ${e.attr.name} +${e.attr.value}</span></div>
+        <div class="u-stats"><span class="stat">🛡️ 防御 DC <b>${dc}</b></span><span class="stat">💗 意志 DC <b>${willDc}</b></span><span class="stat">💪 ${e.attr.name} +${e.attr.value}</span></div>
         <div class="statuses">${eChips.join('')}</div>
         ${revealHtml}
         <div class="intents">
@@ -299,18 +315,19 @@ function viewBattle() {
     <div class="check-panel">
       <div class="check-title">${roll ? roll.title : '🎲 检定区'}
         <span class="limit">本回合：攻击/技能卡 ${atkCount}/3 · 治疗 ${b.healDone ? 1 : 0}/1${b.attackDone ? ' · 攻击已执行' : ''}</span></div>
-      <div class="flow-hint">🎬 掷骰演出：<b>① 攻击命中检定</b>（vs 防御 DC）<span class="farrow">➜</span><b>② 伤害幅度检定</b>（决定伤害）——每一步掷骰动画结束后，点按钮确认才会继续。</div>
+      <div class="flow-hint">🎬 掷骰演出：<b>① 命中检定</b>（⚔️ 攻击 vs 防御 DC ／ 💗 魅惑 vs 意志 DC）<span class="farrow">➜</span><b>② 伤害幅度检定</b>（决定伤害）。选中包含魅力卡的组合时自动切换到 💗 魅惑通道；每一步点按钮确认才会继续。</div>
       ${viewFormula(roll)}
       ${viewTray(roll, 'main')}
       ${viewVerdict(roll)}
       <div class="actions" style="margin-top:10px">
-        <button class="btn primary" data-act="roll-attack" ${playerTurn && !isHeal && atkCount > 0 ? '' : 'disabled'}>🎲 掷骰攻击（命中 ➜ 伤害）</button>
+        <button class="btn primary" data-act="roll-attack" ${playerTurn && !isHeal && atkCount > 0 && !selCharm ? '' : 'disabled'}>⚔️ 掷骰攻击（命中 ➜ 伤害）</button>
+        <button class="btn charm" data-act="roll-charm" ${playerTurn && !isHeal && selCharm ? '' : 'disabled'}>💗 投掷魅惑（意志 DC）</button>
         <button class="btn primary" data-act="roll-heal" ${playerTurn && isHeal ? '' : 'disabled'}>💚 掷骰治疗</button>
         <button class="btn" data-act="end-turn" ${playerTurn ? '' : 'disabled'}>结束回合 ⏭</button>
       </div>
     </div>
 
-    <div class="hand-title">手牌（点击选中 / 取消；装备与技能提供骰子，消耗品有次数，修正卡只加检定）</div>
+    <div class="hand-title">手牌（点击选中 / 取消；装备与技能提供骰子，消耗品有次数，修正卡只加检定；选中魅力卡 → 💗 魅惑通道）</div>
     <div class="hand">${viewHand({ ctx, sel: b.sel, action: 'card', showBasic: true })}</div>
   </div>`;
 }
@@ -412,9 +429,9 @@ function viewEnding() {
   const boxes = [['回合数', s.turns], ['击败敌人', s.kills], ['检定次数', s.checks], ['掷骰颗数', s.rolls], ['大成功', s.crits], ['探索节点', s.nodes]]
     .map(([k, v]) => `<div class="stat-box"><b>${v}</b><span>${k}</span></div>`).join('');
   return `<div class="panel ending ${win ? 'win' : 'lose'}">
-    ${portraitImg('hero', win ? '🏆' : '💀', 'portrait-ending', '猫娘')}
+    ${portraitImg(G.player.img || 'hero', win ? '🏆' : '💀', 'portrait-ending', G.player.name)}
     <h2>${win ? '通关！骰子女神为你加冕' : '冒险中止'}</h2>
-    <p>${win ? '你击败了龙娘·绯炎，旅途圆满结束。' : '猫娘倒在了旅途中……但骰子还会再转。'}</p>
+    <p>${win ? `你击败了龙娘·绯炎，${G.player.name}的旅途圆满结束。` : `${G.player.name}倒在了旅途中……但骰子还会再转。`}</p>
     <div class="stats-grid">${boxes}</div>
     <button class="btn primary big" data-act="start">再来一局</button>
   </div>`;
@@ -444,10 +461,11 @@ const RULES_HTML = `
     <li><b>幅度检定</b>（无 DC）：伤害、治疗、营地休整。骰子决定效果大小，不会失败，且不加属性与修正卡。</li>
     <li><b>大成功（满点）</b>：任意骰子掷出满点 → 每颗满点骰让命中检定合计 <b>+1</b>（首颗 +1、每多一颗满点骰再 +1，2 颗同满点 = +2，可把差 1~2 点的掷骰救成命中）；命中且满点即<b>暴击</b>：本次伤害 <b>×1.5</b>（向上取整）。治疗额外 +2、事件追加奖励。</li>
     <li><b>属性加值</b>：每次检定只加一次，取所选卡牌中你属性最高的那一项（事件检定由事件指定属性）。</li>
+    <li><b>💗 魅力通道（投掷魅惑）</b>：选牌中包含魅力卡时，攻击按钮会变为 <b>💗 投掷魅惑</b>（含魅力卡只能走这个通道，不能打防御 DC）。检定对抗敌人 <b>意志 DC</b>，属性加值固定用<b>魅力</b>，所选全部骰子参与命中（与普通骰完全一样，<b>没有优势骰</b>）；伤害阶段<b>魅力骰只取最高一颗</b>，其他属性骰照常相加，固定加值照算；暴击同样 ×1.5。命中后触发控制效果：<b>动摇</b>（防御与意志 DC −2，2 回合）、<b>心悸</b>（下回合检定 −1）或<b>无法行动</b>（跳过下回合）。魅力卡只出现在技能卡与消耗品中。</li>
   </ul>
   <h3>🎬 掷骰演出（敌我通用）</h3>
   <ul>
-    <li><b>两次检定</b>：攻击拆成 <b>① 攻击命中检定</b>（vs 防御/闪避 DC）→ <b>② 伤害幅度检定</b>（无 DC，决定伤害）。敌我攻击都走这两步。</li>
+    <li><b>两次检定</b>：攻击拆成 <b>① 命中检定</b>（⚔️ 攻击 vs 防御 DC ／ 💗 魅惑 vs 意志 DC）→ <b>② 伤害幅度检定</b>（无 DC，决定伤害）。敌我攻击都走这两步。</li>
     <li><b>先看动画再看结果</b>：骰子会先被抛入骰盘、逐颗翻滚、逐颗落定（带音效），落定后才显示合计、对比条与判定印章。</li>
     <li><b>确认才继续</b>：每次掷骰结束后必须点击按钮（如「继续 → 伤害幅度检定」「造成伤害」「承受伤害」）才会推进流程，不会自动跳过。</li>
     <li><b>音效</b>：顶栏「🔊 音效 / 🔇 静音」可随时开关；首次点击页面后音效解锁。</li>
@@ -457,7 +475,8 @@ const RULES_HTML = `
     基础合计 = <code>1d4 + 1d2 + 1 + 3</code>（基础期望 8.0）。每颗满点骰再让合计 +1 → 合计期望 8.75、<b>命中率 75%</b>、<b>暴击率 62.5%</b>。
     例：掷出 1d4=3、1d2=1（无满点）→ 合计 8 ≥ 8 命中（普通命中）；第 2 步伤害检定重掷这组骰子，得 2 ＋ 1 → 伤害 3。
     例：掷出 1d4=2、1d2=2 → 满点 1 颗（+1）→ 合计 9 ≥ 8，<b>暴击</b>；伤害检定重掷得 2 ＋ 2 = 4 → 4 × 1.5 = <b>6</b> 点伤害（若掷出 5 → 7.5 → 向上取整 8）。
-    满点加值与暴击只看<b>命中检定</b>；伤害检定只负责决定基础伤害。</p>
+    满点加值与暴击只看<b>命中检定</b>；伤害检定只负责决定基础伤害。
+    若把「小刀」换成魅力卡「安眠曲 2d3」，则自动改走 <b>魅惑通道</b>：对抗史莱姆娘意志 DC 6（比防御 DC 8 好打），骰子与普通攻击一样只掷一次；命中后伤害里魅力骰只取最高一颗（2d3 取高，不再两颗相加），但能让它下回合无法行动。</p>
   <h3>🃏 三类卡牌</h3>
   <ul>
     <li><b>装备</b>（蓝）：永久存在，无限次提供骰子。</li>

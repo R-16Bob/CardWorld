@@ -51,3 +51,7 @@
 }
 .ending.win .portrait-ending{box-shadow:0 0 0 5px #ffd24d,0 14px 30px rgba(255,126,182,.35)}
 .ending.lose .portrait-ending{filter:grayscale(.85) brightness(.95)}
+
+/* 标题页：种族选择缩略立绘 */
+.portrait-race{width:52px;height:52px;border-radius:14px;border:3px solid #fff;font-size:24px;
+  box-shadow:0 3px 8px rgba(110,80,160,.18)}

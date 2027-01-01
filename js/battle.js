@@ -5,12 +5,14 @@ function startBattle(enemyId) {
   const def = ENEMIES[enemyId];
   const enemy = {
     id: enemyId, name: def.name, title: def.title, icon: def.icon, img: def.img, tier: def.tier,
-    hp: def.hp, maxHp: def.hp, dc: def.dc, attr: def.attr, pattern: def.pattern || 'shuffle',
+    hp: def.hp, maxHp: def.hp, dc: def.dc, will: def.will, attr: def.attr, pattern: def.pattern || 'shuffle',
     behaviors: def.behaviors.map(b => Object.assign({}, b)),
     draw: [], discard: [],
     charge: 0,          // 蓄力：下一次攻击的检定与伤害 +N
-    exposedTurns: 0,     // 破绽：防御 DC -2
+    defDownVal: 0, defDownTurns: 0,     // 破绽 / 动摇：防御 DC -N
+    willDownVal: 0, willDownTurns: 0,   // 动摇 / 意志压制：意志 DC -N
     charmed: 0,          // 被魅惑：跳过下回合行动
+    daze: 0,             // 心悸（阳伞等）：下回合敌方全部检定 -1
   };
   G.battle = {
     enemy, turn: 0, phase: 'player', sel: [], attackDone: false, healDone: false,
@@ -95,6 +97,47 @@ function toggleSelect(uid, ctx) {
   list.push(uid);
 }
 
+/** 敌人当前防御 DC（含破绽 / 动摇减益） */
+function enemyDefDC(e) { return e.dc - (e.defDownTurns > 0 ? e.defDownVal : 0); }
+/** 敌人当前意志 DC（含动摇减益） */
+function enemyWillDC(e) { return e.will - (e.willDownTurns > 0 ? e.willDownVal : 0); }
+/** 给敌人挂减益：数值取高、回合取长 */
+function applyEnemyDebuff(e, stat, value, turns) {
+  const valKey = stat + 'DownVal', turnKey = stat + 'DownTurns';
+  if (e[turnKey] <= 0 || value >= e[valKey]) e[valKey] = value;
+  e[turnKey] = Math.max(e[turnKey], turns);
+}
+/** 命中后结算卡牌特殊效果（expose 破绽 / weaken 动摇 / charm 魅惑不可行动） */
+function applyCardEffects(cards, e) {
+  const seen = new Set();
+  for (const c of cards) {
+    if (!c.special || seen.has(c.special)) continue;
+    seen.add(c.special);
+    if (c.special === 'expose') {
+      applyEnemyDebuff(e, 'def', 2, 2);
+      log(`🐺【${c.name}】撕开破绽：敌人防御 DC -2（2 回合）。`, 'good');
+    } else if (c.special === 'weaken') {
+      applyEnemyDebuff(e, 'def', 2, 2);
+      applyEnemyDebuff(e, 'will', 2, 2);
+      log(`💫【${c.name}】动摇心智：敌人防御与意志 DC -2（2 回合）。`, 'good');
+    } else if (c.special === 'willBreak') {
+      applyEnemyDebuff(e, 'will', 1, 2);
+      log(`🕯️【${c.name}】侵蚀意志：敌人意志 DC -1（2 回合）。`, 'good');
+    } else if (c.special === 'defBreak') {
+      applyEnemyDebuff(e, 'def', 1, 2);
+      log(`🌂【${c.name}】撕开防线：敌人防御 DC -1（2 回合）。`, 'good');
+    } else if (c.special === 'daze') {
+      e.daze = Math.max(e.daze || 0, 1);
+      log(`🌂【${c.name}】连番压制：${e.name} 下回合所有检定 -1。`, 'good');
+    } else if (c.special === 'charm') {
+      e.charmed = Math.max(e.charmed, 1);
+      log(`💗【${c.name}】生效：${e.name} 下回合无法行动！`, 'good');
+    } else if (c.special === 'lifesteal') {
+      // 吸血在伤害结算处处理（需要实际伤害数值）
+    }
+  }
+}
+
 /** 攻击检定：属性加值取所选卡牌中玩家最高的那个属性（每次检定只加一次） */
 function bestAttr(cards) {
   let best = 'str', bv = -1;
@@ -104,13 +147,22 @@ function bestAttr(cards) {
 function buildAttackCheck(cards) {
   const b = G.battle, e = b.enemy;
   const attrKey = bestAttr(cards);
-  const dc = e.dc - (e.exposedTurns > 0 ? 2 : 0);
+  const dc = enemyDefDC(e);
   const mods = [];
   if (b.player.atkBonus) mods.push({ label: '磨爪', value: b.player.atkBonus });
   if (b.player.atkPenalty) mods.push({ label: '黏液', value: -b.player.atkPenalty });
   const roll = buildCheck({ cards, attrKey, attrBonus: G.player.attrs[attrKey], dc, mods });
   roll.kind = 'attack';
   roll.title = `⚔️ 攻击检定 vs ${e.name} 防御 DC ${dc}`;
+  return roll;
+}
+/** 魅力检定：固定用魅力加值，对抗敌人意志 DC（判定与普通骰完全一致；魅力骰的补偿只在伤害端取最高一颗） */
+function buildCharmCheck(cards) {
+  const b = G.battle, e = b.enemy;
+  const dc = enemyWillDC(e);
+  const roll = buildCheck({ cards, attrKey: 'cha', attrBonus: G.player.attrs.cha, dc, channel: 'charm' });
+  roll.kind = 'charm';
+  roll.title = `💗 魅惑检定 vs ${e.name} 意志 DC ${dc}`;
   return roll;
 }
 function buildHealCheck(card) {
@@ -120,8 +172,8 @@ function buildHealCheck(card) {
   return roll;
 }
 /** 伤害幅度检定（第 2 阶段）：只掷骰子 + 固定加值，不含属性与修正卡；extraFlat 用于蓄力等额外伤害 */
-function buildDamageCheck(cards, extraFlat = 0) {
-  const roll = buildCheck({ cards, dc: null });
+function buildDamageCheck(cards, extraFlat = 0, channel = null) {
+  const roll = buildCheck({ cards, dc: null, channel });
   roll.amountFlat += extraFlat; roll.amountExpect += extraFlat;
   roll.kind = 'damage';
   roll.title = '💥 伤害幅度检定（无 DC）';
@@ -146,35 +198,47 @@ function flashUnit(side, text, kind = 'hit') {
 
 const ATK_STEPS = ['攻击命中检定', '伤害幅度检定'];
 
-/** 玩家攻击：① 攻击命中检定（对抗敌人防御 DC）→ ② 伤害幅度检定（决定伤害，无 DC） */
-async function doAttack() {
-  const b = G.battle, e = b.enemy;
+/** 玩家攻击 / 投掷魅惑：① 命中检定（攻击 vs 防御 DC ／ 魅惑 vs 意志 DC）→ ② 伤害幅度检定 */
+async function doAttack(channel = 'attack') {
+  const b = G.battle;
   if (!b || G.busy || b.phase !== 'player') return;
+  const e = b.enemy;
   const cards = b.sel.map(findCard).filter(Boolean);
+  const isCharm = channel === 'charm';
+  const hasCharmCard = cards.some(c => c.attr === 'cha');
   if (!cards.some(c => c.kind === 'attack')) { toast('先点选至少一张攻击/技能卡'); return; }
+  if (isCharm && !hasCharmCard) { toast('投掷魅惑至少需要一张魅力卡'); return; }
+  if (!isCharm && hasCharmCard) { toast('选中了魅力卡：请用「💗 投掷魅惑」对抗意志 DC'); return; }
   G.busy = true;
   const cardNames = cards.map(c => c.name).join('＋');
+  const dcLabel = isCharm ? '意志 DC' : '防御 DC';
+  const steps = isCharm ? ['魅惑命中检定', '伤害幅度检定'] : ATK_STEPS;
 
-  // ——— ① 攻击命中检定 ———
-  const hitRoll = buildAttackCheck(cards);
+  // ——— ① 命中检定 ———
+  const hitRoll = isCharm ? buildCharmCheck(cards) : buildAttackCheck(cards);
   const dc = hitRoll.dc;
   b.roll = hitRoll; b.rollLive = true; hitRoll.phase = 'rolling'; G.stats.checks++;
   render();
   const hitRes = await showDice(hitRoll, {
-    mode: 'check', steps: ATK_STEPS, stepIndex: 0,
-    title: '⚔️ 第一阶段 · 攻击命中检定',
-    subtitle: `你【${cardNames}】 ➜ ${e.name} ｜ 合计 ≥ 防御 DC ${dc} 即命中（满点骰每颗 +1）`,
-    dcLabel: '防御 DC',
-    stamps: { success: '✅ 命中！', crit: '✨ 大成功 · 暴击！', fail: '💨 未命中…' },
+    mode: 'check', steps, stepIndex: 0,
+    title: isCharm ? '💗 第一阶段 · 魅惑命中检定' : '⚔️ 第一阶段 · 攻击命中检定',
+    subtitle: isCharm
+      ? `你【${cardNames}】 ➜ ${e.name} ｜ 合计 ≥ 意志 DC ${dc} 即魅惑生效（满点骰每颗 +1）`
+      : `你【${cardNames}】 ➜ ${e.name} ｜ 合计 ≥ 防御 DC ${dc} 即命中（满点骰每颗 +1）`,
+    dcLabel,
+    stamps: isCharm
+      ? { success: '💗 魅惑命中！', crit: '✨ 大成功 · 暴击！', fail: '💨 魅惑未生效…' }
+      : { success: '✅ 命中！', crit: '✨ 大成功 · 暴击！', fail: '💨 未命中…' },
     detail: res => res.success
-      ? (res.crit ? `满点大成功（+${res.critBonus}）：进入伤害检定，暴击伤害 ×1.5！` : '命中成立，进入伤害幅度检定')
+      ? (res.crit ? `满点大成功（+${res.critBonus}）：进入伤害检定，暴击伤害 ×1.5！`
+                  : (isCharm ? '魅惑成立，进入伤害幅度检定' : '命中成立，进入伤害幅度检定'))
       : `合计 ${res.total}，还差 ${dc - res.total} 点`,
     continueLabel: res => res.success ? '继续 → 伤害幅度检定' : '确认落空，收招',
   });
 
   if (!hitRes.success) {
-    hitRoll.verdict = { ok: false, crit: false, title: '未命中…', detail: `合计 ${hitRes.total} vs DC ${dc}` };
-    log(`💨 【${cardNames}】命中检定掷出 ${hitRes.total}（DC ${dc}），攻击落空。`, 'bad');
+    hitRoll.verdict = { ok: false, crit: false, title: isCharm ? '魅惑未生效…' : '未命中…', detail: `合计 ${hitRes.total} vs ${dcLabel} ${dc}` };
+    log(`${isCharm ? '💗' : '💨'} 【${cardNames}】${isCharm ? '魅惑' : '命中'}检定掷出 ${hitRes.total}（${dcLabel} ${dc}），${isCharm ? '魅惑落空' : '攻击落空'}。`, 'bad');
     consumeCards(cards, { applyCd: true, fail: true });
     b.attackDone = true; b.sel = []; b.player.atkBonus = 0;
     G.busy = false;
@@ -184,11 +248,15 @@ async function doAttack() {
 
   // ——— ② 伤害幅度检定 ———
   await sleep(180);
-  const dmgRoll = buildDamageCheck(cards);
+  const dmgRoll = buildDamageCheck(cards, 0, isCharm ? 'charm' : null);
   const dmgRes = await showDice(dmgRoll, {
-    mode: 'damage', steps: ATK_STEPS, stepIndex: 1, crit: hitRes.crit,
+    mode: 'damage', steps, stepIndex: 1, crit: hitRes.crit,
     title: '💥 第二阶段 · 伤害幅度检定',
-    subtitle: hitRes.crit ? '命中触发满点大成功 · 暴击生效：本次伤害 ×1.5（向上取整）' : '无 DC 幅度检定：骰子合计 + 固定加值 = 本次伤害',
+    subtitle: hitRes.crit
+      ? (isCharm ? '命中触发满点大成功 · 暴击生效：魅力骰只取最高一颗，其他骰照常相加，本次伤害 ×1.5（向上取整）'
+                 : '命中触发满点大成功 · 暴击生效：本次伤害 ×1.5（向上取整）')
+      : (isCharm ? '魅力骰只取最高一颗，其他属性骰照常相加 + 固定加值 = 本次伤害'
+                 : '无 DC 幅度检定：骰子合计 + 固定加值 = 本次伤害'),
     stamps: { success: '⚔️ 造成伤害', crit: '💥 暴击！伤害 ×1.5' },
     detail: res => `对 ${e.name} 造成 ${res.final} 点伤害`,
     continueLabel: '造成伤害',
@@ -197,14 +265,18 @@ async function doAttack() {
   e.hp = Math.max(0, e.hp - dmg);
   hitRoll.verdict = {
     ok: true, crit: hitRes.crit,
-    title: hitRes.crit ? '大成功 · 暴击！' : '命中！',
-    detail: `伤害 ${dmg}${hitRes.crit ? '（暴击 ×1.5）' : ''}｜命中 ${hitRes.total} vs DC ${dc}`,
+    title: hitRes.crit ? '大成功 · 暴击！' : (isCharm ? '魅惑命中！' : '命中！'),
+    detail: `伤害 ${dmg}${hitRes.crit ? '（暴击 ×1.5）' : ''}｜命中 ${hitRes.total} vs ${dcLabel} ${dc}`,
   };
-  log(`🗡️ 【${cardNames}】命中检定掷出 ${hitRes.total}（DC ${dc}）→ 命中；伤害检定掷出 ${dmgRes.total}${hitRes.crit ? '，暴击 ×1.5' : ''}，造成 ${dmg} 点伤害。`, 'good');
-  for (const c of cards) {
-    if (c.special === 'expose' && e.exposedTurns <= 0) { e.exposedTurns = 2; log(`🐺【${c.name}】撕开破绽：敌人防御 DC -2（2 回合）。`, 'good'); }
-    if (c.special === 'charm' && e.charmed <= 0) { e.charmed = 1; log(`💗【${c.name}】生效：${e.name} 下回合无法行动！`, 'good'); }
+  log(`${isCharm ? '💗' : '🗡️'} 【${cardNames}】${isCharm ? '魅惑' : '命中'}检定掷出 ${hitRes.total}（${dcLabel} ${dc}）→ 命中；伤害检定掷出 ${dmgRes.total}${hitRes.crit ? '，暴击 ×1.5' : ''}，造成 ${dmg} 点伤害。`, 'good');
+  // 吸血：命中后回复造成伤害的一半（向下取整）
+  const leech = cards.find(c => c.special === 'lifesteal');
+  if (leech && dmg > 0) {
+    const p = G.player, before = p.hp;
+    p.hp = Math.min(p.maxHp, p.hp + Math.floor(dmg / 2));
+    if (p.hp > before) log(`🩸【${leech.name}】吸血：回复 ${p.hp - before} 点生命（伤害 ${dmg} 的一半）。`, 'good');
   }
+  applyCardEffects(cards, e);
   consumeCards(cards, { applyCd: true, fail: false });
   b.attackDone = true; b.sel = []; b.player.atkBonus = 0;
   Sound.hit();
@@ -273,7 +345,9 @@ async function enemyTurn() {
   } else {
     await runEnemyCard(card);
   }
-  if (e.exposedTurns > 0) e.exposedTurns--;
+  if (e.defDownTurns > 0) { e.defDownTurns--; if (!e.defDownTurns) e.defDownVal = 0; }
+  if (e.willDownTurns > 0) { e.willDownTurns--; if (!e.willDownTurns) e.willDownVal = 0; }
+  if (e.daze > 0) e.daze--;
   render();
   await sleep(500);
 }
@@ -285,9 +359,11 @@ async function runEnemyCard(card) {
     const steps = [`${e.name} 命中检定`, `${e.name} 伤害幅度`];
 
     // ——— ① 敌方命中检定（对抗你的闪避 DC） ———
+    const hitMods = [];
+    if (charge) hitMods.push({ label: '蓄力', value: charge });
+    if (e.daze > 0) hitMods.push({ label: '心悸', value: -1 });     // 阳伞压制：敌方检定 -1
     const hitRoll = buildCheck({ cards: [], attrKey: e.attr.key, attrBonus: e.attr.value,
-      baseDice: card.dice, baseFlat: card.bonus || 0, dc: playerDodgeDC(),
-      mods: charge ? [{ label: '蓄力', value: charge }] : [] });
+      baseDice: card.dice, baseFlat: card.bonus || 0, dc: playerDodgeDC(), mods: hitMods });
     hitRoll.kind = 'enemy-attack';
     hitRoll.dice.forEach(d => { if (d.label === '基础') d.label = card.name; });
     hitRoll.title = `💥 ${e.name} 的【${card.name}】命中检定 vs 你的闪避 DC ${hitRoll.dc}`;
@@ -351,7 +427,7 @@ async function runEnemyCard(card) {
     });
     if (res.success) {
       log(`✨ 你抵抗了魅惑（${res.total} vs DC ${card.dc}）。`, 'good');
-      if (res.crit) { e.exposedTurns = 2; log(`${e.name} 因魅惑失败而动摇：防御 DC -2（2 回合）。`, 'good'); }
+      if (res.crit) { applyEnemyDebuff(e, 'def', 2, 2); log(`${e.name} 因魅惑失败而动摇：防御 DC -2（2 回合）。`, 'good'); }
     } else {
       b.player.noAttack = true;
       log(`💗 你被魅惑了（${res.total} vs DC ${card.dc}）：下回合无法攻击。`, 'bad');

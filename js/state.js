@@ -89,7 +89,7 @@ function previewCount() { return 1 + Math.floor(G.player.attrs.wis / 2); }
 
 function createState() {
   return {
-    screen: 'title',
+    screen: 'title', race: 'catgirl',
     player: null, map: null, pos: { layer: 0, idx: 0 },
     battle: null, event: null, shop: null, camp: null, reward: null, replace: null, ending: null,
     modal: null, toast: null, log: [], busy: false,
@@ -98,10 +98,12 @@ function createState() {
 }
 
 /** 开局：按种族数据生成主角与初始卡组，并生成地图 */
-function newGame() {
+function newGame(raceKey = 'catgirl') {
   UID = 1;
+  const key = RACES[raceKey] ? raceKey : 'catgirl';
   G = createState();
-  const race = RACES.catgirl;
+  G.race = key;
+  const race = RACES[key];
   G.player = {
     name: race.name, icon: race.icon, img: race.img, title: race.title,
     hp: race.hp, maxHp: race.hp,
@@ -114,7 +116,7 @@ function newGame() {
   race.deck.forEach(id => addCardToDeck(id));
   G.map = genMap();
   G.screen = 'map';
-  log('🎲 猫娘踏上了旅途。点击地图上闪烁的节点前进。', 'sys');
+  log(`🎲 ${race.name}踏上了旅途。点击地图上闪烁的节点前进。`, 'sys');
   render();
 }
 

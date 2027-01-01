@@ -89,6 +89,7 @@
 .fchip{display:inline-flex;flex-direction:column;align-items:center;flex:0 0 auto;white-space:nowrap;padding:3px 10px;border-radius:10px;background:#f7f3ff;border:1.5px solid var(--line);font-weight:800;font-size:14px}
 .fchip small{font-size:10.5px;color:var(--ink-soft);font-weight:700}
 .fchip.die{background:#eef7ff;border-color:#cfe6ff}
+.fchip.charm{background:#fff0f7;border-color:#ffc4dd;color:#b04a78}
 .fchip.attr{background:#fff4f9;border-color:#ffd3e6}
 .fchip.mod{background:#f2fdf9;border-color:#c9f0e3}
 .plus{color:var(--ink-soft);font-weight:800}
@@ -105,6 +106,7 @@
 .die.s2{background:linear-gradient(135deg,#ffb347,#ff8f6b)}
 .die.s3{background:linear-gradient(135deg,#59b6ff,#6c8cff)}
 .die.s4{background:linear-gradient(135deg,#2fc4a0,#3aa6c9)}
+.die.s5{background:linear-gradient(135deg,#c86bff,#7b6cf6)}
 .die.s6{background:linear-gradient(135deg,#8b6cf6,#b06cf6)}
 .die.s8{background:linear-gradient(135deg,#ff7eb6,#ff5f7a)}
 .die.s10,.die.s12,.die.s20{background:linear-gradient(135deg,#f2a900,#ff7a59)}

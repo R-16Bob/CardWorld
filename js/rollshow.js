@@ -78,6 +78,9 @@ function viewRollShow(roll, o) {
     pills.push(`<span class="rpill attr">${ATTRS[roll.attrKey].icon} ${ATTRS[roll.attrKey].name} +${roll.attrBonus}</span>`);
   }
   pills.push(...rollPills(roll, o.mode));
+  if (o.mode !== 'check' && roll.charmMax) {
+    pills.push(`<span class="rpill attr">💗 魅力骰只取最高一颗</span>`);
+  }
   if (o.mode === 'check' && roll.dc != null) {
     pills.push(`<span class="rpill dc">🎯 ${o.dcLabel || '目标 DC'} ${roll.dc}</span>`);
   }
@@ -170,7 +173,14 @@ async function showDice(roll, opts = {}) {
   const stampText = stamps[stampKey] || '';
 
   const parts = [];
-  if (roll.dice.length) parts.push(`骰点 ${results.join(' + ')} = ${diceSum}`);
+  if (roll.dice.length) {
+    if (mode !== 'check' && roll.charmMax) {
+      parts.push(`骰点 ${results.join(' + ')}`);
+      parts.push(`魅力取高后 ${r.amountDice}`);
+    } else {
+      parts.push(`骰点 ${results.join(' + ')} = ${diceSum}`);
+    }
+  }
   if (mode === 'check') {
     if (roll.attrKey) parts.push(`${ATTRS[roll.attrKey].name} ${roll.attrBonus >= 0 ? '+' : ''}${roll.attrBonus}`);
     if (roll.checkFlat) parts.push(`加值 ${roll.checkFlat >= 0 ? '+' : ''}${roll.checkFlat}`);

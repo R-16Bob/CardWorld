@@ -39,7 +39,9 @@ const MAX_DECK = 10;          // 牌组容量上限
  * kind : attack 攻击/技能骰 | heal 治疗（幅度检定）| mod 修正卡（只加检定，不加伤害）
  * dice : 提供的骰子公式（如 '2d4'）；bonus : 固定加值
  * uses : 消耗品使用次数；cd : 技能冷却回合数
- * special : 命中后的额外效果（expose 破绽 / charm 魅惑）
+ * special : 命中后的额外效果（expose 破绽 / weaken 动摇 / charm 魅惑）
+ * 魅力卡（attr: 'cha'）只允许出现在技能卡与消耗品中（特殊初始装备除外）；
+ * 它们有更大的骰面（1d6 / 2d3），但走魅惑通道时伤害只计最高一颗魅力骰。
  */
 const CARD_DB = {
   /* —— 猫娘初始卡 —— */
@@ -56,7 +58,7 @@ const CARD_DB = {
   wolf_bite:     { name: '狼牙撕咬',   type: 'skill',      kind: 'attack', attr: 'dex', dice: '1d6', bonus: 1, cd: 2, icon: '🦷', price: 55, desc: '敏捷检定 1d6+1。冷却 2 回合。' },
   wolf_howl:     { name: '狼之咆哮',   type: 'skill',      kind: 'attack', attr: 'str', dice: '1d4', cd: 3, icon: '🐺', price: 50, special: 'expose', desc: '力量检定 1d4。命中后敌人防御 DC -2（2 回合）。' },
   venom_fang:    { name: '毒牙',       type: 'skill',      kind: 'attack', attr: 'dex', dice: '1d6', bonus: 2, cd: 2, icon: '🕷️', price: 60, desc: '敏捷检定 1d6+2。冷却 2 回合。' },
-  charm_eye:     { name: '魅惑之瞳',   type: 'skill',      kind: 'attack', attr: 'cha', dice: '1d4', cd: 4, icon: '💗', price: 75, special: 'charm', desc: '魅力检定 1d4。命中则敌人下回合无法行动。冷却 4 回合。' },
+  charm_eye:     { name: '魅惑之瞳',   type: 'skill',      kind: 'attack', attr: 'cha', dice: '1d6', cd: 3, icon: '💗', price: 75, special: 'weaken', desc: '魅力检定 1d6。命中后敌人动摇：防御 DC -2、意志 DC -2（2 回合）。冷却 3 回合。' },
   spider_silk:   { name: '蛛丝',       type: 'consumable', kind: 'mod',    bonus: 2, uses: 3, icon: '🕸️', price: 28, desc: '检定 +2（只加检定）。' },
   dragon_breath: { name: '龙息',       type: 'skill',      kind: 'attack', attr: 'int', dice: '2d6', bonus: 2, cd: 4, icon: '🔥', price: 90, desc: '智力检定 2d6+2。冷却 4 回合。' },
 
@@ -82,10 +84,25 @@ const CARD_DB = {
   moon_dew:     { name: '月露',     type: 'consumable', kind: 'heal', dice: '1d4', bonus: 2, uses: 2, icon: '🌙', price: 30, desc: '回复 2+1d4 生命（幅度检定）。' },
   flash_powder: { name: '闪光粉',   type: 'consumable', kind: 'mod', bonus: 1, uses: 4, icon: '✨', price: 22, desc: '检定 +1（只加检定，4 次）。' },
 
+  /* —— 魅力消耗品：非魅力开局角色也能把魅惑当补充手段 —— */
+  charm_sachet: { name: '迷情香囊', type: 'consumable', kind: 'attack', attr: 'cha', dice: '1d6', uses: 2, icon: '🎀', price: 30, desc: '魅力检定 1d6。无附加效果——点数大，纯粹的魅惑补充手段。可用 2 次。' },
+  dream_incense:{ name: '梦境薰香', type: 'consumable', kind: 'attack', attr: 'cha', dice: '2d3', uses: 1, icon: '🕯️', price: 42, special: 'willBreak', desc: '魅力检定 2d3。命中后敌人意志 DC -1（2 回合）。仅 1 次。' },
+  blood_rose:   { name: '血色蔷薇', type: 'consumable', kind: 'attack', attr: 'cha', dice: '2d3', uses: 2, icon: '🌹', price: 38, desc: '魅力检定 2d3。无附加效果——点数大、纯粹的魅惑伤害。可用 2 次。' },
+
+  /* —— 卡特琳娜专属初始卡（不进商店 / 掉落池） —— */
+  parasol:      { name: '阳伞',   type: 'equip', kind: 'attack', attr: 'cha', dice: '1d5', icon: '🌂', price: 60, special: 'daze', desc: '魅力检定 1d5。命中后目标下回合所有检定 -1。永久装备（卡特琳娜专属初始装备）。' },
+  blood_feast:  { name: '血之盛宴', type: 'skill', kind: 'attack', attr: 'dex', dice: '2d3', bonus: 2, cd: 4, icon: '🩸', price: 80, special: 'lifesteal', desc: '敏捷检定 2d3+2。命中后回复造成伤害一半的生命（向下取整）。冷却 4 回合（卡特琳娜专属技能）。' },
+
+  /* —— 智力消耗法杖：越强次数越少 —— */
+  apprentice_staff: { name: '学徒法杖', type: 'consumable', kind: 'attack', attr: 'int', dice: '1d8',  uses: 4, icon: '🪄', price: 45, desc: '智力检定 1d8，可用 4 次。次数最多的入门法杖。' },
+  chant_staff:      { name: '咏唱法杖', type: 'consumable', kind: 'attack', attr: 'int', dice: '1d10', uses: 3, icon: '🪄', price: 50, desc: '智力检定 1d10，可用 3 次。' },
+  starlight_staff:  { name: '星辉法杖', type: 'consumable', kind: 'attack', attr: 'int', dice: '1d12', uses: 2, icon: '🪄', price: 56, desc: '智力检定 1d12，可用 2 次。上限高，满点率低。' },
+  dragonword_staff: { name: '龙语法杖', type: 'consumable', kind: 'attack', attr: 'int', dice: '2d6', bonus: 2, uses: 1, icon: '🪄', price: 60, desc: '智力检定 2d6+2，仅可用 1 次。一次性大法术。' },
+
   /* —— 扩展卡池：技能卡 —— */
   night_raid:   { name: '夜袭',     type: 'skill', kind: 'attack', attr: 'dex', dice: '1d6', bonus: 1, cd: 3, icon: '🌒', price: 68, special: 'expose', desc: '敏捷检定 1d6+1。命中后敌人防御 DC -2（2 回合）。冷却 3 回合。' },
   star_shot:    { name: '星屑连射', type: 'skill', kind: 'attack', attr: 'int', dice: '1d8', bonus: 1, cd: 3, icon: '🌟', price: 72, desc: '智力检定 1d8+1。冷却 3 回合。' },
-  lullaby:      { name: '安眠曲',   type: 'skill', kind: 'attack', attr: 'cha', dice: '1d4', cd: 4, icon: '🎵', price: 78, special: 'charm', desc: '魅力检定 1d4。命中则敌人下回合无法行动。冷却 4 回合。' },
+  lullaby:      { name: '安眠曲',   type: 'skill', kind: 'attack', attr: 'cha', dice: '2d3', cd: 5, icon: '🎵', price: 78, special: 'charm', desc: '魅力检定 2d3。命中则敌人下回合无法行动。冷却 5 回合。' },
   dragon_ward:  { name: '龙鳞守护', type: 'skill', kind: 'heal', dice: '1d6', bonus: 2, cd: 4, icon: '🛡️', price: 85, desc: '回复 2+1d6 生命。治疗技能卡：不消耗，冷却 4 回合。' },
 };
 
@@ -103,18 +120,34 @@ const RACES = {
     gold: 20,
     deck: ['claw_boots', 'knife', 'lucky_charm', 'potion', 'dart', 'claw_combo'],
     passives: ['nine_lives'],
+    blurb: '敏捷连击 · 小刀暴击',
+    preview: '敏捷 3 / 感知 2 / 魅力 2 / 其余 1',
+    desc: '流派：敏捷多骰暴击。<br>初始牌组：豹爪靴、小刀、幸运符 ×3、药水 ×2、飞镖 ×5、猫爪连击。被动「九命」：致命伤害免死一次（冷却 8 回合）。',
+  },
+  katerina: {
+    name: '卡特琳娜', icon: '🌂', img: 'katerina', title: '撑阳伞的吸血鬼千金',
+    hp: 34,
+    attrs: { str: 1, dex: 2, con: 1, int: 1, wis: 2, cha: 3 },
+    gold: 20,
+    deck: ['parasol', 'charm_eye', 'blood_feast', 'dart', 'blood_rose', 'potion'],
+    passives: [],
+    blurb: '高魅力 · 阳伞压制 · 吸血',
+    preview: '魅力 3 / 敏捷 2 / 感知 2 / 其余 1',
+    desc: '流派：魅力魅惑与吸血续航。<br>初始牌组：阳伞（魅力 1d5，命中使对方下回合检定 -1）、魅惑之瞳、血之盛宴（敏捷 2d3+2，命中回复伤害一半生命）、飞镖 ×5、血色蔷薇 ×2、药水 ×2。',
   },
 };
+const RACE_ORDER = ['catgirl', 'katerina'];
 
 /* 敌人
- * hp / dc（防御 DC） / attr（攻击检定使用的属性加值）
+ * hp / dc（防御 DC） / will（意志 DC，魅力抗性） / attr（攻击检定使用的属性加值）
+ * 意志 DC 设计：普通敌人略占便宜（低于防御）、会用魅惑的敌人更高、首领最高
  * behaviors : 3~6 张行为卡，每回合翻一张；pattern: 'shuffle' 洗牌 | 'cycle' 固定节奏
  * loot      : 击败后可缴获的卡牌
  */
 const ENEMIES = {
   slime: {
     name: '史莱姆娘', title: '黏糊糊的通道守卫', icon: '🟢', img: 'slime', tier: 'normal',
-    hp: 20, dc: 8, attr: { key: 'str', name: '力量', value: 5 },
+    hp: 20, dc: 8, will: 6, attr: { key: 'str', name: '力量', value: 5 },
     behaviors: [
       { name: '弹跳撞击', type: 'attack', dice: '1d4', bonus: 1, icon: '🟢', desc: '攻击检定 vs 你的闪避 DC' },
       { name: '黏液包裹', type: 'debuff', effect: { atkPenalty: 2 }, icon: '🧪', desc: '你下回合攻击检定 -2' },
@@ -125,7 +158,7 @@ const ENEMIES = {
   },
   wolf: {
     name: '狼娘', title: '林间的猎手', icon: '🐺', img: 'wolf', tier: 'normal',
-    hp: 28, dc: 10, attr: { key: 'str', name: '力量', value: 5 },
+    hp: 28, dc: 10, will: 9, attr: { key: 'str', name: '力量', value: 5 },
     behaviors: [
       { name: '撕咬',     type: 'attack', dice: '1d6', bonus: 1, icon: '🦷', desc: '攻击检定 vs 你的闪避 DC' },
       { name: '咆哮蓄力', type: 'charge', bonus: 3, icon: '🐺', desc: '下一次攻击的检定与伤害 +3' },
@@ -136,7 +169,7 @@ const ENEMIES = {
   },
   spider: {
     name: '蛛娘·夜歌', title: '精英 · 盘丝洞的主人', icon: '🕷️', img: 'spider', tier: 'elite',
-    hp: 40, dc: 11, attr: { key: 'str', name: '力量', value: 5 },
+    hp: 40, dc: 11, will: 12, attr: { key: 'str', name: '力量', value: 5 },
     behaviors: [
       { name: '毒牙',     type: 'attack', dice: '1d4', bonus: 2, icon: '🕷️', desc: '攻击检定 vs 你的闪避 DC' },
       { name: '魅惑',     type: 'charm',  dc: 11, icon: '💗', desc: 'vs 意志 DC11：失败则你下回合无法攻击' },
@@ -148,7 +181,7 @@ const ENEMIES = {
   },
   dragon: {
     name: '龙娘·绯炎', title: '首领 · 绯红之鳞', icon: '🐉', img: 'dragon', tier: 'boss', pattern: 'cycle',
-    hp: 52, dc: 12, attr: { key: 'str', name: '力量', value: 5 },
+    hp: 52, dc: 12, will: 13, attr: { key: 'str', name: '力量', value: 5 },
     behaviors: [
       { name: '龙爪',     type: 'attack', dice: '1d6', bonus: 1, icon: '🐉', desc: '攻击检定 vs 你的闪避 DC' },
       { name: '龙威蓄力', type: 'charge', bonus: 3, icon: '🔥', desc: '下一次攻击的检定与伤害 +3' },
@@ -204,13 +237,16 @@ const NODE_TYPES = {
 };
 
 const GENERIC_LOOT = ['whetstone', 'bandage', 'catnip_tea', 'iron_claw', 'lucky_coin', 'long_sword',
-                      'moon_dew', 'flash_powder', 'flame_flask', 'thunder_stone', 'holy_staff'];
+                      'moon_dew', 'flash_powder', 'flame_flask', 'thunder_stone', 'holy_staff', 'charm_sachet',
+                      'blood_rose'];
 const RARE_LOOT = ['pounce', 'charm_eye', 'dragon_breath', 'claw_combo',
                    'night_raid', 'star_shot', 'lullaby', 'dragon_ward', 'shadow_cloak'];
 const SHOP_POOL = ['potion', 'bandage', 'catnip_tea', 'moon_dew', 'whetstone', 'lucky_coin', 'flash_powder',
                    'slime_gel', 'spider_silk', 'dart', 'iron_claw', 'long_sword', 'shadow_cloak', 'holy_staff',
                    'rune_orb', 'wolf_fang', 'flame_flask', 'thunder_stone', 'pounce', 'claw_combo',
-                   'night_raid', 'star_shot', 'lullaby', 'dragon_ward'];
+                   'night_raid', 'star_shot', 'lullaby', 'dragon_ward',
+                   'apprentice_staff', 'chant_staff', 'starlight_staff', 'dragonword_staff',
+                   'charm_sachet', 'dream_incense', 'blood_rose'];
 const SHOP_REMOVE_PRICE = 30;   // 商店移除卡牌服务价格
 
 /* ============ 3. 骰子引擎 ============ */
@@ -257,20 +293,31 @@ function critBonusOf(maxCount) { return maxCount * CRIT_BONUS_PER_DIE; }
 function critDamage(amount) { return Math.ceil(amount * CRIT_MULT); }
 
 /**
+ * 单颗骰子的概率工具（无优势骰：魅力骰的补偿只在伤害端「只取最高一颗」，判定端与普通骰完全一致）
+ *  - 取值 v 的概率：1/s
+ *  - 期望：(s+1)/2
+ *  - 满点概率：1/s
+ */
+function dieValueProb(sides, v) { return 1 / sides; }
+function dieExpect(sides) { return (sides + 1) / 2; }
+function dieMaxProb(sides) { return 1 / sides; }
+
+/**
  * 一次掷骰的命中概率（含满点加值）：
+ *  - dice    : [{ sides }]
  *  - hit     : P(骰点和 + offset + 满点加值 ≥ dc)
  *  - critHit : 其中含满点骰（即「命中且暴击」）的概率
  */
-function hitOdds(sidesList, offset, dc) {
-  if (!sidesList.length) return { hit: offset >= dc ? 1 : 0, critHit: 0 };
+function hitOddsDice(dice, offset, dc) {
+  if (!dice.length) return { hit: offset >= dc ? 1 : 0, critHit: 0 };
   let states = new Map([['0:0', 1]]);                 // key = 骰点和:满点骰数 → 概率
-  for (const s of sidesList) {
+  for (const d of dice) {
     const next = new Map();
     for (const [key, p] of states) {
       const [sum, cnt] = key.split(':').map(Number);
-      for (let v = 1; v <= s; v++) {
-        const k = (sum + v) + ':' + (cnt + (v === s ? 1 : 0));
-        next.set(k, (next.get(k) || 0) + p / s);
+      for (let v = 1; v <= d.sides; v++) {
+        const k = (sum + v) + ':' + (cnt + (v === d.sides ? 1 : 0));
+        next.set(k, (next.get(k) || 0) + p * dieValueProb(d.sides, v));
       }
     }
     states = next;
@@ -282,10 +329,29 @@ function hitOdds(sidesList, offset, dc) {
   }
   return { hit, critHit };
 }
+/** 兼容旧接口：数字数组视为普通骰 */
+function hitOdds(sidesList, offset, dc) {
+  return hitOddsDice(sidesList.map(s => ({ sides: s })), offset, dc);
+}
 
 /** 满点概率：任意一颗骰子掷出满点 */
+function critProbabilityDice(dice) {
+  return dice.length ? 1 - dice.reduce((acc, d) => acc * (1 - dieMaxProb(d.sides)), 1) : 0;
+}
 function critProbability(sidesList) {
-  return sidesList.length ? 1 - sidesList.reduce((acc, s) => acc * (1 - 1 / s), 1) : 0;
+  return critProbabilityDice(sidesList.map(s => ({ sides: s })));
+}
+
+/** 多颗骰子「只取最大一颗」的期望（魅力通道伤害预估用） */
+function maxDiceExpect(sidesList) {
+  if (!sidesList.length) return 0;
+  const maxS = Math.max.apply(null, sidesList);
+  let e = 0;
+  for (let k = 1; k <= maxS; k++) {
+    const allBelow = sidesList.reduce((acc, s) => acc * (Math.min(k - 1, s) / s), 1);
+    e += 1 - allBelow;
+  }
+  return e;
 }
 /** 直接按公式掷出数值（用于事件治疗等无需动画的幅度检定） */
 function rollFormulaAmount(str) {
@@ -331,11 +397,13 @@ async function animateRoll(roll, trayId = 'main') {
  * 规则：所有卡牌的骰子 + 固定加值 + 属性加值（每次检定只加一次）→ 合计。
  *  - 对抗检定：合计 vs dc（命中率可精确计算）
  *  - 幅度检定：dc = null，效果大小 = 骰子点数 + amountFlat（不含属性加值与修正卡）
+ *  - channel = 'charm'：魅力通道。charmMax=true 时伤害只计最高一颗魅力骰
  * mods: 额外状态修正 [{label, value, amount}]，amount=true 时同时计入效果大小
  */
-function buildCheck({ cards = [], attrKey = null, attrBonus = 0, baseDice = null, baseFlat = 0, dc = null, mods = [] }) {
+function buildCheck({ cards = [], attrKey = null, attrBonus = 0, baseDice = null, baseFlat = 0, dc = null, mods = [], channel = null }) {
   const dice = [];
   let checkFlat = baseFlat, amountFlat = baseFlat;
+  const isCharm = channel === 'charm';
 
   if (baseDice) {
     const f = parseFormula(baseDice);
@@ -345,23 +413,26 @@ function buildCheck({ cards = [], attrKey = null, attrBonus = 0, baseDice = null
   for (const c of cards) {
     if (c.kind === 'mod') { checkFlat += c.bonus || 0; continue; }   // 修正卡：只加检定
     const f = parseFormula(c.dice);
-    f.groups.forEach(g => { for (let i = 0; i < g.count; i++) dice.push({ sides: g.sides, label: c.name, uid: c.uid }); });
+    f.groups.forEach(g => { for (let i = 0; i < g.count; i++) dice.push({ sides: g.sides, label: c.name, uid: c.uid, attr: c.attr }); });
     checkFlat += f.flat + (c.bonus || 0);
     amountFlat += f.flat + (c.bonus || 0);
   }
   for (const m of mods) { checkFlat += m.value; if (m.amount) amountFlat += m.value; }
 
-  const sidesList = dice.map(d => d.sides);
-  const expectDice = sidesList.reduce((s, x) => s + (x + 1) / 2, 0);
-  const critExpect = sidesList.reduce((s, x) => s + 1 / x, 0) * CRIT_BONUS_PER_DIE;   // 满点加值期望
-  const odds = dc == null ? null : hitOdds(sidesList, checkFlat + attrBonus, dc);
+  const diceExpect = dice.reduce((s, d) => s + dieExpect(d.sides), 0);
+  const critExpect = dice.reduce((s, d) => s + dieMaxProb(d.sides), 0) * CRIT_BONUS_PER_DIE;   // 满点加值期望
+  // 魅力通道伤害：魅力骰只取最高一颗，其他骰子照常相加
+  const charmSides = dice.filter(d => d.attr === 'cha').map(d => d.sides);
+  const otherExpect = dice.filter(d => d.attr !== 'cha').reduce((s, d) => s + dieExpect(d.sides), 0);
+  const amountDiceExpect = isCharm && charmSides.length ? maxDiceExpect(charmSides) + otherExpect : diceExpect;
+  const odds = dc == null ? null : hitOddsDice(dice, checkFlat + attrBonus, dc);
   return {
-    dice, cards, checkFlat, amountFlat, attrKey, attrBonus, dc, mods,
-    expect: expectDice + checkFlat + attrBonus + (dc == null ? 0 : critExpect),   // 合计期望（对抗检定含满点加值）
-    amountExpect: expectDice + amountFlat,                                        // 效果（伤害/治疗）期望
+    dice, cards, checkFlat, amountFlat, attrKey, attrBonus, dc, mods, channel, charmMax: isCharm,
+    expect: diceExpect + checkFlat + attrBonus + (dc == null ? 0 : critExpect),   // 合计期望（对抗检定含满点加值）
+    amountExpect: amountDiceExpect + amountFlat,                                  // 效果（伤害/治疗）期望
     hitProb: odds ? odds.hit : null,                                              // 命中率（含满点加值）
     critHitProb: odds ? odds.critHit : null,                                      // 暴击率（命中且含满点骰）
-    critProb: critProbability(sidesList),                                         // 满点率（任一骰满点）
+    critProb: critProbabilityDice(dice),                                          // 满点率（任一骰满点）
     results: null, res: null, verdict: null, phase: 'preview',
   };
 }
@@ -373,6 +444,15 @@ function resolveRoll(roll) {
   const maxCount = results.filter((v, i) => v === roll.dice[i].sides).length;
   const critBonus = critBonusOf(maxCount);
   const total = diceSum + roll.checkFlat + roll.attrBonus + critBonus;      // 对抗检定的合计（含满点加值）
-  const amount = diceSum + roll.amountFlat;                                 // 幅度检定的效果大小
-  return { diceSum, total, crit: maxCount > 0, maxCount, critBonus, amount, amountCrit: critDamage(amount) };
+  let amountDice = diceSum;                                                 // 幅度检定的骰子部分（魅力通道会折算为取高）
+  if (roll.charmMax) {
+    let rest = 0, best = 0;
+    roll.dice.forEach((d, i) => {
+      if (d.attr === 'cha') best = Math.max(best, results[i] || 0);
+      else rest += results[i] || 0;
+    });
+    amountDice = rest + best;
+  }
+  const amount = amountDice + roll.amountFlat;                              // 幅度检定的效果大小
+  return { diceSum, total, crit: maxCount > 0, maxCount, critBonus, amountDice, amount, amountCrit: critDamage(amount) };
 }
