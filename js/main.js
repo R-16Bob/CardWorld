@@ -24,9 +24,10 @@ const ACTIONS = {
   'shop-remove': el => shopRemove(el.dataset.uid),
   'camp-rest': () => campRest(),
   'camp-sharpen': () => campSharpen(),
-  'reward-pick': el => rewardPick(el.dataset.id),
+  'reward-toggle': el => { Sound.click(); rewardToggle(+el.dataset.idx); },
+  'reward-confirm': () => rewardConfirm(),
   'replace-pick': el => replacePick(el.dataset.uid),
-  'replace-skip': () => { G.replace = null; G.screen = 'map'; render(); },
+  'replace-skip': () => replaceSkip(),
   'leave': () => leaveNode(),
 
   // 防御检定弹窗

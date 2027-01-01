@@ -21,6 +21,7 @@ function viewCard(c, o = {}) {
   if (o.action) attrs.push(`data-act="${o.action}"`);
   if (o.uid) attrs.push(`data-uid="${o.uid}"`);
   if (o.id) attrs.push(`data-id="${o.id}"`);
+  if (o.idx != null) attrs.push(`data-idx="${o.idx}"`);
   const cls = ['card', `type-${c.type}`, `kind-${c.kind}`, o.selected ? 'selected' : '', o.disabled ? 'disabled' : '', o.small ? 'small' : ''].filter(Boolean).join(' ');
   const tip = [c.desc || '', o.reason || ''].filter(Boolean).join(' / ');
   return `<div class="${cls}" ${attrs.join(' ')} title="${tip}">
@@ -400,13 +401,24 @@ function viewCamp() {
 function viewReward() {
   const r = G.reward;
   const enemyDef = r.enemyId ? ENEMIES[r.enemyId] : null;
-  const opts = r.options.map(id => viewCard(makeCard(id), { action: 'reward-pick', id, selected: r.picked === id, disabled: !!r.picked && r.picked !== id })).join('');
+  const maxPick = r.maxPick || 1;
+  const selCount = r.sel.length;
+  const isElite = maxPick > 1;
+  const opts = r.options.map((id, i) => viewCard(makeCard(id), {
+    action: 'reward-toggle', idx: i, selected: r.sel.includes(i),
+  })).join('');
+  const sub = `击败 ${r.enemyName} —— ${isElite ? `精英战利品 ${r.options.length} 选 ${maxPick}` : `${r.options.length} 选 1`}`;
+  const hint = isElite
+    ? `已选 ${selCount}/${maxPick} 张 · 点击卡牌选中 / 取消；选满后再点别的卡会替换最早选中的一张，确认前可随时改选`
+    : `点击卡牌选中 / 取消，也可直接点另一张改选；确认前不会放入牌组`;
   return `<div class="panel">
-    <div class="panel-head">${enemyDef ? portraitImg(enemyDef.img, '🎁', 'portrait-reward', enemyDef.name) : '<span class="p-icon">🎁</span>'}<div><h2>战利品</h2><div class="p-sub">击败 ${r.enemyName} —— 缴获的行为卡三选一</div></div></div>
+    <div class="panel-head">${enemyDef ? portraitImg(enemyDef.img, '🎁', 'portrait-reward', enemyDef.name) : '<span class="p-icon">🎁</span>'}<div><h2>战利品</h2><div class="p-sub">${sub}</div></div></div>
     <div class="reward-gold">🪙 +${r.gold}</div>
+    <div class="reward-hint">${hint}</div>
     <div class="hand">${opts}</div>
     <div class="actions" style="margin-top:14px">
-      <button class="btn primary" data-act="leave">${r.picked ? '继续前进' : '放弃战利品，继续前进'}</button>
+      <button class="btn primary" data-act="reward-confirm" ${selCount ? '' : 'disabled'}>确认领取（已选 ${selCount}/${maxPick}）</button>
+      <button class="btn" data-act="leave">放弃战利品，继续前进</button>
     </div>
   </div>`;
 }
@@ -414,12 +426,15 @@ function viewReward() {
 /* —— 牌组已满：替换 —— */
 function viewReplace() {
   const rp = G.replace;
+  if (!rp || !rp.queue || !rp.queue.length) return '';
+  const cardId = rp.queue[0];
+  const rest = rp.queue.length - 1;
   const deck = G.player.deck.map(c => viewCard(c, { action: 'replace-pick', uid: c.uid })).join('');
   return `<div class="panel">
-    <div class="panel-head"><span class="p-icon">🔄</span><div><h2>牌组已满（${MAX_DECK} 张）</h2><div class="p-sub">选择一张卡牌移除，以换取新卡</div></div></div>
-    <div class="newcard">${viewCard(makeCard(rp.cardId))}</div>
+    <div class="panel-head"><span class="p-icon">🔄</span><div><h2>牌组已满（${MAX_DECK} 张）</h2><div class="p-sub">${rest > 0 ? `共 ${rp.queue.length} 张待处理新卡，当前第 1 张：选择一张卡牌移除，以换取新卡` : '选择一张卡牌移除，以换取新卡'}</div></div></div>
+    <div class="newcard">${viewCard(makeCard(cardId))}</div>
     <div class="hand">${deck}</div>
-    <div class="actions" style="margin-top:14px"><button class="btn" data-act="replace-skip">放弃新卡</button></div>
+    <div class="actions" style="margin-top:14px"><button class="btn" data-act="replace-skip">放弃新卡${rest > 0 ? '（处理下一张）' : ''}</button></div>
   </div>`;
 }
 
@@ -491,7 +506,8 @@ const RULES_HTML = `
     <li>治疗、营地休整与事件检定同样使用掷骰演出弹窗，点确认后生效。</li>
   </ul>
   <h3>🗺 地图</h3>
-  <ul><li>分支随机生成：战斗、精英、商店、事件、营地，第七层是首领。只能沿连线前进。牌组上限 ${MAX_DECK} 张，商店移除卡牌 ${SHOP_REMOVE_PRICE} 金币。</li></ul>`;
+  <ul><li>分支随机生成：战斗、精英、商店、事件、营地，第七层是首领。只能沿连线前进。牌组上限 ${MAX_DECK} 张，商店移除卡牌 ${SHOP_REMOVE_PRICE} 金币。</li>
+    <li><b>战利品</b>：普通敌人三选一，精英四选二（最多选 2 张）。点卡片只是暂存选中，确认前可随时改选其他卡；点「确认领取」后才放入牌组，牌组满则进入替换流程。</li></ul>`;
 
 function viewModal() {
   const m = G.modal;

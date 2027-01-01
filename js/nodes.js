@@ -125,21 +125,58 @@ function campSharpen() {
 }
 
 /* —— 战利品 / 牌组替换 —— */
-function rewardPick(id) {
+/** 战利品：点选 / 改选（仅暂存，确认前不放进牌组） */
+function rewardToggle(idx) {
   const r = G.reward;
-  if (!r || r.picked) return;
-  r.picked = id;
-  if (gainCard(id)) log(`🎁 收下战利品【${CARD_DB[id].name}】。`, 'good');
+  if (!r || !r.options || r.options[idx] == null) return;
+  const pos = r.sel.indexOf(idx);
+  if (pos >= 0) { r.sel.splice(pos, 1); render(); return; }
+  const max = r.maxPick || 1;
+  if (r.sel.length >= max) {
+    const dropped = r.sel.shift();
+    r.sel.push(idx);
+    if (max > 1) {
+      toast(`最多选 ${max} 张：已用新选择替换最早选中的【${CARD_DB[r.options[dropped]].name}】`);
+      return;
+    }
+  } else {
+    r.sel.push(idx);
+  }
+  render();
+}
+/** 确认领取：把当前选中的卡牌放入牌组（牌组满则进入替换流程） */
+function rewardConfirm() {
+  const r = G.reward;
+  if (!r) return;
+  const ids = r.sel.slice().sort((a, b) => a - b).map(i => r.options[i]).filter(Boolean);
+  if (!ids.length) { toast('先点选卡牌，再确认领取'); return; }
+  const got = [], pending = [];
+  for (const id of ids) (gainCard(id) ? got : pending).push(id);
+  for (const id of got) log(`🎁 收下战利品【${CARD_DB[id].name}】。`, 'good');
+  if (pending.length) {
+    log(`🃏 牌组已满：【${pending.map(id => CARD_DB[id].name).join('】【')}】需替换旧卡才能获得。`, 'warn');
+  }
+  G.reward = null;
+  G.screen = G.replace ? 'replace' : 'map';
   render();
 }
 function replacePick(uid) {
   const rp = G.replace;
-  if (!rp) return;
+  if (!rp || !rp.queue || !rp.queue.length) return;
+  const cardId = rp.queue[0];
   const c = findCard(uid);
-  if (c) { removeCardFromDeck(uid); log(`🔄 用【${CARD_DB[rp.cardId].name}】替换了【${c.name}】。`, 'warn'); }
-  addCardToDeck(rp.cardId);
-  G.replace = null;
-  G.screen = 'map';
+  if (c) { removeCardFromDeck(uid); log(`🔄 用【${CARD_DB[cardId].name}】替换了【${c.name}】。`, 'warn'); }
+  addCardToDeck(cardId);
+  rp.queue.shift();
+  if (!rp.queue.length) { G.replace = null; G.screen = 'map'; }
+  render();
+}
+function replaceSkip() {
+  const rp = G.replace;
+  if (!rp || !rp.queue || !rp.queue.length) { G.replace = null; G.screen = 'map'; render(); return; }
+  const id = rp.queue.shift();
+  log(`放弃新卡【${CARD_DB[id].name}】。`, 'info');
+  if (!rp.queue.length) { G.replace = null; G.screen = 'map'; }
   render();
 }
 function leaveNode() {

@@ -29,9 +29,13 @@ function removeCardFromDeck(uid) {
   const i = G.player.deck.findIndex(c => c.uid === uid);
   if (i >= 0) G.player.deck.splice(i, 1);
 }
-/** 获得新卡：牌组满时进入「替换」流程 */
+/** 获得新卡：牌组满时进入「替换」流程（多张新卡依次排队处理） */
 function gainCard(cardId) {
-  if (deckSize() >= MAX_DECK) { G.replace = { cardId }; return false; }
+  if (deckSize() >= MAX_DECK) {
+    if (!G.replace || !Array.isArray(G.replace.queue)) G.replace = { queue: [] };
+    G.replace.queue.push(cardId);
+    return false;
+  }
   addCardToDeck(cardId);
   return true;
 }

@@ -487,15 +487,18 @@ function winBattle() {
   G.player.gold += gold;
   G.battle = null;
   if (def.tier === 'boss') { G.screen = 'ending'; G.ending = { win: true }; render(); return; }
-  // 战利品：2 张缴获的行为卡 + 1 张通用卡（精英额外再给 1 张稀有）
+  // 战利品：2 张缴获的行为卡 + 1 张通用卡（精英额外再给 1 张稀有，且可从 4 张中选 2 张）
   const opts = shuffle(def.loot || []).slice(0, 2);
   const extra = shuffle(GENERIC_LOOT.filter(id => !opts.includes(id)))[0];
   if (extra) opts.push(extra);
   if (def.tier === 'elite') {
-    const rare = shuffle(RARE_LOOT.concat(def.loot || []).filter(id => !opts.includes(id)))[0];
+    const elitePool = Array.from(new Set(RARE_LOOT.concat(def.loot || [])));
+    const rare = shuffle(elitePool.filter(id => !opts.includes(id)))[0];
     if (rare) opts.push(rare);
   }
-  G.reward = { enemyId: e.id, enemyName: e.name, gold, options: shuffle(opts), picked: null };
+  const options = shuffle(Array.from(new Set(opts)));
+  const maxPick = Math.min(def.tier === 'elite' ? 2 : 1, options.length);
+  G.reward = { enemyId: e.id, enemyName: e.name, gold, options, maxPick, sel: [] };
   G.screen = 'reward';
   render();
 }
