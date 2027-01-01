@@ -1,0 +1,53 @@
+/* 《骰卡物语》角色立绘样式（主角猫娘 + 4 名敌人） */
+
+.portrait{
+  position:relative;display:inline-grid;place-items:center;flex:none;overflow:hidden;vertical-align:middle;
+  background:linear-gradient(135deg,#ffe3f1,#e4f1ff);line-height:1;
+}
+.portrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.portrait-fallback{display:grid;place-items:center;width:100%;height:100%}
+
+/* 标题页：主角立绘 */
+.title-portrait{position:relative;display:inline-block;margin-bottom:4px}
+.portrait-hero{
+  width:150px;height:150px;border-radius:42px;border:5px solid #fff;font-size:64px;
+  box-shadow:0 14px 34px rgba(255,126,182,.35),0 0 0 3px #ffe3f1;
+  animation:float 3s ease-in-out infinite;
+}
+.title-dice{
+  position:absolute;right:-8px;bottom:-6px;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
+  background:#fff;border:2px solid #ffe3f1;font-size:26px;box-shadow:0 6px 14px rgba(110,80,160,.25);
+  animation:float 3s ease-in-out infinite reverse;
+}
+
+/* 顶栏：小头像 */
+.portrait-avatar{
+  width:46px;height:46px;border-radius:50%;border:2px solid #fff;font-size:24px;
+  box-shadow:0 3px 8px rgba(110,80,160,.18);
+}
+
+/* 战斗：双方立绘 */
+.portrait-battle{
+  width:108px;height:108px;border-radius:26px;border:3px solid #fff;font-size:46px;
+  box-shadow:0 6px 16px rgba(110,80,160,.22);
+}
+.portrait-battle.enemy{box-shadow:0 6px 18px rgba(255,95,122,.26)}
+@media (max-width:520px){.portrait-battle{width:76px;height:76px;border-radius:20px;font-size:34px}}
+
+/* 地图节点：敌人头像 */
+.mapnode .portrait-node{width:50px;height:50px;border-radius:50%;font-size:22px;background:#fff}
+.mapnode:disabled .portrait-node{filter:grayscale(.45)}
+
+/* 战利品：被击败的敌人 */
+.portrait-reward{
+  width:64px;height:64px;border-radius:18px;border:3px solid #fff;font-size:30px;flex:none;
+  box-shadow:0 5px 12px rgba(110,80,160,.2);
+}
+
+/* 结局：主角立绘 */
+.portrait-ending{
+  width:150px;height:150px;border-radius:50%;border:4px solid #fff;font-size:60px;margin:0 auto 10px;
+  box-shadow:0 12px 28px rgba(110,80,160,.25);
+}
+.ending.win .portrait-ending{box-shadow:0 0 0 5px #ffd24d,0 14px 30px rgba(255,126,182,.35)}
+.ending.lose .portrait-ending{filter:grayscale(.85) brightness(.95)}

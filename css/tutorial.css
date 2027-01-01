@@ -1,0 +1,120 @@
+/* 《骰卡物语》交互式教程专属样式 */
+
+.tut-shell{
+  position:fixed;inset:0;z-index:70;background:rgba(58,46,77,.62);backdrop-filter:blur(6px);
+  display:grid;place-items:center;padding:18px;
+}
+.tut-win{
+  width:min(1180px,100%);height:min(900px,94vh);background:#fffdfd;border-radius:24px;
+  border:2px solid #fff;box-shadow:0 24px 60px rgba(58,46,77,.35);
+  display:grid;grid-template-rows:auto 1fr auto;overflow:hidden;
+}
+.tut-head{
+  display:flex;align-items:center;gap:12px;padding:12px 20px;
+  background:linear-gradient(135deg,#fff0f8,#eef4ff);border-bottom:2px solid var(--line);
+}
+.tut-head .tut-logo{font-size:30px}
+.tut-head h2{font-size:19px;color:var(--ink)}
+.tut-head .tut-sub{font-size:12.5px;color:var(--ink-soft);font-weight:700}
+.tut-head .tut-head-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+.tut-progress{font-size:12.5px;font-weight:800;color:var(--violet);background:#fff;border:1.5px solid var(--line);border-radius:999px;padding:3px 12px}
+
+.tut-body{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:0}
+@media (max-width:860px){.tut-body{grid-template-columns:1fr}.tut-side{display:none}}
+.tut-side{background:#faf7ff;border-right:2px solid var(--line);padding:14px 10px;overflow:auto}
+.tut-side-title{font-size:12px;font-weight:800;color:var(--ink-soft);padding:0 10px 8px;letter-spacing:1px}
+.tut-step{
+  width:100%;text-align:left;border:2px solid transparent;background:transparent;color:var(--ink);
+  border-radius:12px;padding:9px 10px;margin-bottom:5px;display:flex;gap:9px;align-items:center;
+  font-size:13px;font-weight:700;transition:background .15s,border-color .15s;
+}
+.tut-step:hover{background:#fff}
+.tut-step .sn{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none;
+  background:#eee6fb;color:var(--violet);font-size:12px;font-weight:900}
+.tut-step.active{background:#fff;border-color:var(--pink);box-shadow:0 3px 10px rgba(255,126,182,.18)}
+.tut-step.active .sn{background:linear-gradient(135deg,var(--pink),var(--violet));color:#fff}
+.tut-step.done .sn{background:var(--mint);color:#fff}
+.tut-side-tip{margin-top:12px;padding:10px;border-radius:12px;background:#fff;border:1.5px dashed var(--line);
+  font-size:12px;color:var(--ink-soft);line-height:1.6}
+.tut-main{padding:20px 26px;overflow:auto;min-height:0}
+.tut-main h3{font-size:22px;margin-bottom:4px}
+.tut-lead{color:var(--ink-soft);font-size:14px;margin-bottom:16px;font-weight:600}
+.tut-foot{
+  display:flex;align-items:center;gap:10px;justify-content:space-between;padding:11px 20px;
+  background:#faf7ff;border-top:2px solid var(--line);
+}
+.tut-foot .tut-goal{font-size:12.5px;font-weight:700;color:var(--ink-soft)}
+.tut-foot .tut-nav{display:flex;gap:8px}
+
+/* 内容块 */
+.tut-card{background:#fff;border:2px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px;box-shadow:0 3px 10px rgba(110,80,160,.07)}
+.tut-card h4{font-size:15px;margin-bottom:8px;color:var(--ink)}
+.tut-card p{font-size:13.5px;margin:5px 0}
+.tut-callout{background:#f5f1ff;border-left:5px solid var(--violet);border-radius:10px;padding:10px 14px;margin:10px 0;font-size:13.5px}
+.tut-callout.good{background:#ecfbf6;border-left-color:var(--mint)}
+.tut-callout.warn{background:#fff8ec;border-left-color:var(--amber)}
+.tut-callout.bad{background:#fff2f5;border-left-color:var(--red)}
+.tut-code{font-family:"Consolas","Menlo",monospace;background:#f7f3ff;color:var(--violet);
+  padding:1px 6px;border-radius:6px;font-weight:800;font-size:13px}
+.tut-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.tut-kv{background:#fff;border:1.5px solid var(--line);border-radius:11px;padding:9px 11px;font-size:13px}
+.tut-kv b{display:block;color:var(--violet);font-size:16px;margin-top:2px}
+.tut-table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+.tut-table th,.tut-table td{border:1.5px solid var(--line);padding:6px 10px;text-align:left}
+.tut-table th{background:#f7f3ff;font-weight:800}
+.tut-table td code{font-family:"Consolas","Menlo",monospace;color:var(--violet);font-weight:800}
+.tut-task{display:flex;align-items:center;gap:8px;background:#fff8ec;border:2px solid #ffe1ad;
+  border-radius:12px;padding:9px 13px;font-size:13.5px;font-weight:700;margin-bottom:12px}
+.tut-task.ok{background:#ecfbf6;border-color:#b8ebdb;color:#12856a}
+.tut-task .tick{font-size:16px}
+.tut-formula-live{background:#f7f3ff;border:2px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0}
+.tut-formula-live .formula-stats{margin-top:8px}
+.tut-hint{font-size:12.5px;color:var(--ink-soft);margin-top:6px}
+.tut-inline-cards{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:10px 0}
+.tut-inline-cards .card{cursor:pointer}
+.tut-tabs{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.tut-tab{border:2px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:800;color:var(--ink)}
+.tut-tab.active{border-color:transparent;background:linear-gradient(135deg,var(--pink),var(--violet));color:#fff}
+
+/* 步骤 0：界面热点 */
+.tut-map-schema{position:relative;background:#f8f5ff;border:2px dashed var(--line);border-radius:16px;padding:14px;min-height:230px}
+.tut-hotspots{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.tut-hotspot{border:2px solid var(--line);background:#fff;border-radius:12px;padding:12px 10px;text-align:center;
+  cursor:pointer;font-weight:800;font-size:13.5px;transition:transform .15s,border-color .15s}
+.tut-hotspot:hover{transform:translateY(-3px);border-color:var(--pink)}
+.tut-hotspot.seen{border-color:var(--mint);background:#f2fdf9}
+.tut-hotspot .hi{font-size:26px;display:block;margin-bottom:4px}
+.tut-hotspot-info{margin-top:12px;background:#fff;border:2px solid var(--line);border-radius:12px;padding:11px 14px;font-size:13.5px;min-height:64px}
+
+/* 步骤 5：小测验与情景题 */
+.tut-quiz{border:2px solid var(--line);border-radius:14px;background:#fff;padding:13px 15px;margin-bottom:12px}
+.tut-quiz .q{font-weight:800;font-size:14px;margin-bottom:8px}
+.tut-opts{display:flex;gap:8px;flex-wrap:wrap}
+.tut-opt{border:2px solid var(--line);background:#fff;border-radius:999px;padding:6px 13px;font-size:13px;font-weight:700;color:var(--ink)}
+.tut-opt:hover{border-color:var(--pink)}
+.tut-opt.right{border-color:var(--mint);background:#ecfbf6;color:#12856a}
+.tut-opt.wrong{border-color:var(--red);background:#fff2f5;color:#c2324d}
+.tut-feedback{margin-top:8px;font-size:13px;padding:7px 10px;border-radius:9px;background:#f5f1ff;color:var(--ink)}
+.tut-feedback.ok{background:#ecfbf6;color:#12856a}
+.tut-feedback.no{background:#fff2f5;color:#c2324d}
+.tut-scenario-opt{width:100%;text-align:left;border:2px solid var(--line);background:#fff;border-radius:14px;
+  padding:12px 15px;margin-bottom:9px;cursor:pointer;transition:transform .15s,border-color .15s}
+.tut-scenario-opt:hover{transform:translateY(-2px);border-color:var(--pink)}
+.tut-scenario-opt.picked{border-color:var(--violet);background:#f7f3ff}
+
+/* 步骤 7：实战教练栏 */
+.tut-coach{
+  position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:65;
+  width:min(860px,calc(100% - 28px));background:#fff;border:3px solid var(--pink);border-radius:18px;
+  padding:12px 16px;box-shadow:0 14px 36px rgba(58,46,77,.28);
+  display:flex;gap:14px;align-items:center;flex-wrap:wrap;
+}
+.tut-coach .cc-icon{font-size:30px}
+.tut-coach .cc-body{flex:1;min-width:220px}
+.tut-coach .cc-title{font-weight:900;font-size:15px}
+.tut-coach .cc-list{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.tut-coach .cc-item{font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px;background:#f5f0ff;border:1.5px solid var(--line)}
+.tut-coach .cc-item.ok{background:#ecfbf6;border-color:var(--mint);color:#12856a}
+.tut-coach .cc-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tut-finish{text-align:center;padding:20px;background:linear-gradient(135deg,#ecfbf6,#fff4f9);border-radius:16px;border:2px solid var(--mint)}
+.tut-finish .big{font-size:52px}

@@ -1,0 +1,46 @@
+/* ============ 10. 主流程与事件绑定 ============ */
+const ACTIONS = {
+  'start': () => newGame(),
+  'rules': () => { G.modal = { type: 'rules' }; render(); },
+  'deck': () => { G.modal = { type: 'deck' }; render(); },
+  'codex': () => { G.modal = { type: 'codex' }; render(); },
+  'close-modal': () => { G.modal = null; render(); },
+  'map-node': el => enterNode(+el.dataset.layer, +el.dataset.idx),
+
+  // 战斗
+  'card': el => { toggleSelect(el.dataset.uid, battleCtx()); if (G.battle) G.battle.rollLive = false; render(); },
+  'roll-attack': () => doAttack(),
+  'roll-heal': () => doHeal(),
+  'end-turn': () => endTurn(),
+
+  // 事件 / 商店 / 营地 / 奖励
+  'event-card': el => { toggleSelect(el.dataset.uid, eventCtx()); render(); },
+  'event-roll': () => eventRoll(),
+  'event-continue': () => leaveNode(),
+  'shop-buy': el => buyItem(+el.dataset.i),
+  'shop-remove': el => shopRemove(el.dataset.uid),
+  'camp-rest': () => campRest(),
+  'camp-sharpen': () => campSharpen(),
+  'reward-pick': el => rewardPick(el.dataset.id),
+  'replace-pick': el => replacePick(el.dataset.uid),
+  'replace-skip': () => { G.replace = null; G.screen = 'map'; render(); },
+  'leave': () => leaveNode(),
+
+  // 防御检定弹窗
+  'modal-card': el => { toggleSelect(el.dataset.uid, modalCtx()); render(); },
+  'modal-roll': () => modalRoll(),
+  'modal-continue': () => modalContinue(),
+};
+
+document.getElementById('app').addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  if (el.dataset.act.startsWith('tut-')) { handleTutorialAction(el); return; }
+  if (el.dataset.act.startsWith('codex-')) { handleCodexAction(el); return; }
+  const fn = ACTIONS[el.dataset.act];
+  if (fn) fn(el);
+});
+
+/* 启动 */
+G = createState();
+render();

@@ -1,0 +1,523 @@
+/* ===== 9. UI 渲染 ===== */
+/* ============ 9. UI 渲染 ============ */
+
+function cardFormula(c) {
+  if (c.kind === 'mod') return `+${c.bonus}`;
+  if (c.kind === 'heal') return `${c.bonus || 0}+${c.dice}`;
+  const s = [];
+  if (c.dice) s.push(c.dice);
+  if (c.bonus) s.push(`+${c.bonus}`);
+  return s.join(' ') || '—';
+}
+
+/** 卡面：名称 / 骰子公式 / 剩余次数 / 类型标签 */
+function viewCard(c, o = {}) {
+  let foot;
+  if (c.type === 'consumable') foot = `<span class="uses">剩余 ${c.uses}/${c.maxUses}</span>`;
+  else if (c.type === 'skill') foot = `<span class="uses ${c.cdLeft > 0 ? 'cooling' : ''}">${c.cdLeft > 0 ? `冷却剩 ${c.cdLeft} 回合` : `冷却 ${c.cd} 回合`}</span>`;
+  else if (c.type === 'equip') foot = `<span class="uses">永久</span>`;
+  else foot = `<span class="uses">无限</span>`;
+  const attrs = [];
+  if (o.action) attrs.push(`data-act="${o.action}"`);
+  if (o.uid) attrs.push(`data-uid="${o.uid}"`);
+  if (o.id) attrs.push(`data-id="${o.id}"`);
+  const cls = ['card', `type-${c.type}`, `kind-${c.kind}`, o.selected ? 'selected' : '', o.disabled ? 'disabled' : '', o.small ? 'small' : ''].filter(Boolean).join(' ');
+  const tip = [c.desc || '', o.reason || ''].filter(Boolean).join(' / ');
+  return `<div class="${cls}" ${attrs.join(' ')} title="${tip}">
+    <div class="card-top"><span class="tag">${TYPE_LABEL[c.type] || '卡牌'}</span>${KIND_LABEL[c.kind] ? `<span class="ktag">${KIND_LABEL[c.kind]}</span>` : ''}${c.attr ? `<span class="attr">${ATTRS[c.attr].name}</span>` : ''}</div>
+    <div class="card-art">${c.icon || '🃏'}</div>
+    <div class="card-name">${c.name}</div>
+    <div class="card-formula">${cardFormula(c)}</div>
+    <div class="card-desc">${c.desc || ''}</div>
+    <div class="card-foot">${foot}${o.price != null ? `<span class="price">🪙${o.price}</span>` : ''}</div>
+  </div>`;
+}
+
+/** 手牌区：整个牌组 + 基础动作 */
+function viewHand({ ctx, sel = [], action = 'card', showBasic = false }) {
+  const order = { basic: 0, equip: 1, skill: 2, consumable: 3 };
+  const deck = G.player.deck.slice().sort((a, b) => (order[a.type] - order[b.type]) || a.name.localeCompare(b.name, 'zh'));
+  let html = '';
+  if (showBasic) {
+    const b = basicCard();
+    const v = canSelect(b, ctx);
+    html += viewCard(b, { action, uid: b.uid, selected: sel.includes(b.uid), disabled: !v.ok, reason: v.reason });
+  }
+  html += deck.map(c => {
+    const v = canSelect(c, ctx);
+    return viewCard(c, { action, uid: c.uid, selected: sel.includes(c.uid), disabled: !v.ok, reason: v.reason });
+  }).join('');
+  return html;
+}
+
+/** 合计骰子公式 + 期望 + 命中率 */
+function viewFormula(roll) {
+  if (!roll) return `<div class="hint">点选卡牌组合检定：最多 3 张攻击/技能卡 + 1 张修正卡；治疗卡单独使用。</div>`;
+  const chips = [];
+  const groups = [];
+  for (const d of roll.dice) {
+    const g = groups.find(x => x.label === d.label && x.sides === d.sides);
+    if (g) g.count++; else groups.push({ label: d.label, sides: d.sides, count: 1 });
+  }
+  for (const g of groups) chips.push(`<span class="fchip die">🎲 ${g.count}d${g.sides}<small>${g.label}</small></span>`);
+  for (const c of (roll.cards || [])) if (c.kind === 'mod') chips.push(`<span class="fchip mod">${c.icon || '🍀'} ${c.bonus}<small>${c.name}</small></span>`);
+  if (roll.attrKey) chips.push(`<span class="fchip attr">${ATTRS[roll.attrKey].icon} ${ATTRS[roll.attrKey].name} ${roll.attrBonus}<small>属性加值</small></span>`);
+  for (const m of (roll.mods || [])) chips.push(`<span class="fchip mod">${m.value > 0 ? '+' : ''}${m.value}<small>${m.label}</small></span>`);
+  const stats = [`合计期望 <b>${roll.expect.toFixed(1)}</b>`];
+  if (roll.dc != null) stats.push(`命中率 <b>${Math.round(roll.hitProb * 100)}%</b>`);
+  stats.push(`效果期望 <b>${roll.amountExpect.toFixed(1)}</b>`);
+  stats.push(`大成功率 <b>${Math.round(roll.critProb * 100)}%</b>`);
+  return `<div class="formula">${chips.join('<span class="plus">＋</span>') || '<span class="hint">（无骰子、无加值）</span>'}</div>
+    <div class="formula-stats">${stats.map(s => `<span>${s}</span>`).join('')}</div>`;
+}
+
+/** 骰子托盘 */
+function viewTray(roll, trayId = 'main') {
+  if (!roll) return `<div class="tray empty" id="tray-${trayId}">尚未掷骰</div>`;
+  const dice = roll.dice.map((d, i) => {
+    const val = roll.results ? roll.results[i] : '?';
+    const landed = roll.results ? 'landed' : 'rolling';
+    const crit = roll.results && roll.results[i] === d.sides ? 'crit' : '';
+    return `<div class="die-wrap"><div class="die s${d.sides} ${landed} ${crit}"><span class="face">${val}</span></div><span class="die-label">${d.label} d${d.sides}</span></div>`;
+  }).join('');
+  return `<div class="tray" id="tray-${trayId}">${dice || '<span class="hint">（这次检定没有骰子）</span>'}</div>`;
+}
+
+/** 掷骰结果：每颗骰子、合计、与 DC 对比、成功/失败反馈 */
+function viewVerdict(roll) {
+  if (!roll || !roll.res) return '';
+  const r = roll.res, v = roll.verdict;
+  const parts = roll.dice.map((d, i) => `<span class="dres ${roll.results[i] === d.sides ? 'crit' : ''}">${d.label} ${d.sides}面骰 <b>${roll.results[i]}</b>${roll.results[i] === d.sides ? ' ✨满点' : ''}</span>`);
+  let sum = `骰子合计 <b>${r.diceSum}</b>`;
+  if (roll.attrKey) sum += ` ＋ ${ATTRS[roll.attrKey].name} ${roll.attrBonus}`;
+  if (roll.checkFlat) sum += ` ＋ 加值 ${roll.checkFlat}`;
+  sum += ` ＝ <b class="big">${r.total}</b>`;
+  if (roll.dc != null) sum += `<span class="vs">vs DC ${roll.dc}</span>`;
+  let bar = '';
+  if (roll.dc != null) {
+    const max = Math.max(roll.dc * 1.4, r.total * 1.15, 1);
+    const pct = Math.min(100, r.total / max * 100);
+    const dcp = Math.min(100, roll.dc / max * 100);
+    bar = `<div class="dcbar"><div class="fill ${r.total >= roll.dc ? 'ok' : 'ng'}" style="width:${pct}%"></div>
+      <div class="mark" style="left:${dcp}%"><span>DC ${roll.dc}</span></div></div>`;
+  }
+  const verdict = v ? `<div class="verdict ${v.ok ? 'success' : 'fail'} ${v.crit ? 'crit' : ''}">${v.crit ? '✨ ' : ''}${v.title}<small>${v.detail || ''}</small></div>` : '';
+  return `<div class="result"><div class="dres-row">${parts.join('')}</div><div class="sum">${sum}</div>${bar}${verdict}</div>`;
+}
+
+/* —— 角色立绘 —— */
+/** 立绘图片：加载失败（或缺失）时自动回退到 emoji */
+function portraitImg(imgKey, fallback, cls = '', alt = '') {
+  if (!imgKey) return `<span class="portrait ${cls}"><span class="portrait-fallback">${fallback}</span></span>`;
+  return `<span class="portrait ${cls}"><span class="portrait-fallback">${fallback}</span><img src="assets/portraits/${imgKey}.webp" alt="${alt}" onerror="this.remove()"></span>`;
+}
+
+/* —— 顶栏 —— */
+function viewHeader() {
+  const p = G.player;
+  const pct = clamp(Math.round(p.hp / p.maxHp * 100), 0, 100);
+  const attrs = ATTR_ORDER.map(k => `<span class="attr-chip" title="${ATTRS[k].name}">${ATTRS[k].icon}${ATTRS[k].name} <b>${p.attrs[k]}</b></span>`).join('');
+  const passives = p.passives.map(ps => `<span class="pill passive ${ps.cdLeft > 0 ? 'cd' : ''}" title="${ps.desc}">${ps.icon} ${ps.name}：${ps.cdLeft > 0 ? `冷却 ${ps.cdLeft}` : '就绪'}</span>`).join('');
+  return `<header class="topbar">
+    <div class="hero">
+      ${portraitImg(p.img || 'hero', p.icon, 'portrait-avatar', p.name)}
+      <div>
+        <div class="hero-name">${p.name}<span class="sub">${p.title}</span></div>
+        <div class="hpbar"><i style="width:${pct}%"></i><span>HP ${p.hp}/${p.maxHp}</span></div>
+      </div>
+    </div>
+    <div>${attrs}</div>
+    <div class="res">
+      ${passives}
+      <span class="pill">🪙 ${p.gold}</span>
+      <span class="pill">🃏 ${deckSize()}/${MAX_DECK}</span>
+      <span class="pill">🗺 第 ${G.pos.layer}/${MAP_LAYERS} 层</span>
+      <button class="btn small" data-act="deck">卡组</button>
+      <button class="btn small" data-act="codex">图鉴</button>
+      <button class="btn small" data-act="rules">规则</button>
+      <button class="btn small" data-act="tut-open">🎓 教程</button>
+    </div>
+  </header>`;
+}
+
+function viewLog() {
+  return `<aside class="log"><h4>📜 战报</h4><div class="log-list" id="log-list">
+    ${G.log.map(l => `<div class="log-item ${l.cls}">${l.text}</div>`).join('')}</div></aside>`;
+}
+
+/* —— 标题页 —— */
+function viewTitle() {
+  const race = RACES.catgirl;
+  return `<div class="title-screen"><div class="title-card">
+    <div class="title-portrait">
+      ${portraitImg(race.img || 'hero', race.icon, 'portrait-hero', race.name)}
+      <span class="title-dice">🎲</span>
+    </div>
+    <h1>骰卡物语</h1>
+    <p class="sub">卡牌构筑 × 骰子检定 的回合制 RPG</p>
+    <p class="lore">在剑与魔法的异种族百合世界里，<br>一切道具皆卡牌，一切随机皆骰子。</p>
+    <div class="hero-preview">${race.icon} ${race.name} · HP ${race.hp} · 敏捷 3 / 感知 2 / 魅力 2 / 其余 1</div>
+    <div class="actions">
+      <button class="btn primary big" data-act="start">开始冒险</button>
+      <button class="btn" data-act="tut-open">🎓 交互式教程（带实操）</button>
+      <button class="btn" data-act="codex">🃏 卡牌图鉴</button>
+      <button class="btn" data-act="rules">📖 规则速查</button>
+    </div>
+  </div></div>`;
+}
+
+/* —— 地图 —— */
+function viewMap() {
+  const m = G.map;
+  const W = 700, LH = 86, PAD = 44;
+  const H = m.layers.length * LH + PAD * 2;
+  const posOf = (node, count) => ({ x: Math.round(W / (count + 1) * (node.idx + 1)), y: H - PAD - node.layer * LH });
+  const cur = m.layers[G.pos.layer][G.pos.idx];
+  let lines = '', nodes = '';
+  for (const layer of m.layers) {
+    for (const node of layer) {
+      const p = posOf(node, layer.length);
+      for (const j of node.next) {
+        const nextLayer = m.layers[node.layer + 1];
+        const q = posOf(nextLayer[j], nextLayer.length);
+        const active = node.layer === G.pos.layer && node.idx === G.pos.idx;
+        const walked = node.done && nextLayer[j].done;
+        lines += `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" class="${active ? 'active' : ''} ${walked ? 'walked' : ''}"/>`;
+      }
+    }
+  }
+  for (const layer of m.layers) {
+    for (const node of layer) {
+      const p = posOf(node, layer.length);
+      const meta = NODE_TYPES[node.type];
+      const available = node.layer === G.pos.layer + 1 && cur.next.includes(node.idx);
+      const isCurrent = node.layer === G.pos.layer && node.idx === G.pos.idx;
+      const tip = meta.name + (node.enemy ? `：${ENEMIES[node.enemy].name}` : '') + (node.event ? `：${EVENTS[node.event].name}` : '');
+      const face = node.enemy ? portraitImg(ENEMIES[node.enemy].img, meta.icon, 'portrait-node', ENEMIES[node.enemy].name) : `<span class="ni">${meta.icon}</span>`;
+      nodes += `<button class="mapnode t-${node.type} ${available ? 'available' : ''} ${isCurrent ? 'current' : ''} ${node.done ? 'done' : ''}"
+        style="left:${p.x}px;top:${p.y}px" data-act="map-node" data-layer="${node.layer}" data-idx="${node.idx}"
+        ${available ? '' : 'disabled'} title="${tip}">${face}<span class="nt">${meta.name}</span></button>`;
+    }
+  }
+  const legend = ['battle', 'elite', 'shop', 'event', 'camp', 'boss'].map(t => `<span>${NODE_TYPES[t].icon} ${NODE_TYPES[t].name}</span>`).join('');
+  return `<div class="map-wrap">
+    <div class="map" style="width:${W}px;height:${H}px">
+      <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${lines}</svg>
+      ${nodes}
+    </div>
+    <div class="map-legend">${legend}</div>
+  </div>`;
+}
+
+/* —— 敌人行为卡 —— */
+function viewBehaviorCard(c, role) {
+  const typeName = { attack: '攻击', charge: '蓄力', debuff: '减益', charm: '魅惑' }[c.type] || '行为';
+  let formula = '';
+  if (c.type === 'attack') formula = `${c.dice}${c.bonus ? `+${c.bonus}` : ''}`;
+  else if (c.type === 'charge') formula = `蓄力 +${c.bonus}`;
+  else if (c.type === 'charm') formula = `vs 意志 DC ${c.dc}`;
+  else formula = '减益';
+  const roleLabel = role === 'reveal' ? '本回合行动' : role === 'now' ? '即将行动' : '👁 预览';
+  return `<div class="bcard b-${c.type} ${role === 'now' ? 'now' : ''} ${role === 'reveal' ? 'reveal now' : ''}">
+    <div class="b-top"><span class="tag">${typeName}</span><span class="b-role">${roleLabel}</span></div>
+    <div class="b-name">${c.icon || ''} ${c.name}</div>
+    <div class="b-formula">${formula}</div>
+    <div class="b-desc">${c.desc || ''}</div>
+  </div>`;
+}
+
+/* —— 战斗画面 —— */
+function viewBattle() {
+  const b = G.battle, p = G.player, e = b.enemy;
+  const dodge = playerDodgeDC();
+  const dc = e.dc - (e.exposedTurns > 0 ? 2 : 0);
+  const ctx = battleCtx();
+  const selCards = b.sel.map(findCard).filter(Boolean);
+  const isHeal = selCards.some(c => c.kind === 'heal');
+  let roll = b.roll;
+  if (b.phase === 'player' && selCards.length && !b.rollLive) {   // 选牌时实时预览；掷骰/结算时显示实际结果
+    roll = isHeal ? buildHealCheck(selCards.find(c => c.kind === 'heal')) : buildAttackCheck(selCards);
+  }
+  const atkCount = selCards.filter(c => c.kind === 'attack').length;
+  const showCount = previewCount();
+  const intents = e.draw.slice(0, showCount);
+
+  // 玩家状态
+  const pChips = [];
+  if (b.player.atkBonus) pChips.push(`<span class="chip good">🐾 磨爪 +${b.player.atkBonus}</span>`);
+  if (b.player.atkPenalty) pChips.push(`<span class="chip bad">🧪 黏液 ${b.player.atkPenalty}</span>`);
+  if (b.player.noAttack) pChips.push(`<span class="chip bad">💗 被魅惑：无法攻击</span>`);
+  if (!pChips.length) pChips.push(`<span class="chip">状态正常</span>`);
+  const passives = p.passives.map(ps => `<span class="chip ${ps.cdLeft > 0 ? '' : 'good'}">${ps.icon} ${ps.name}：${ps.cdLeft > 0 ? `冷却 ${ps.cdLeft}` : '就绪'}</span>`).join('');
+
+  // 敌人状态
+  const eChips = [];
+  if (e.charge) eChips.push(`<span class="chip warn">⚡ 蓄力 +${e.charge}</span>`);
+  if (e.exposedTurns > 0) eChips.push(`<span class="chip good">🐺 破绽：防御 -2（${e.exposedTurns} 回合）</span>`);
+  if (e.charmed > 0) eChips.push(`<span class="chip good">💗 被魅惑：下回合无法行动</span>`);
+  if (!eChips.length) eChips.push(`<span class="chip">状态正常</span>`);
+
+  const ePct = clamp(Math.round(e.hp / e.maxHp * 100), 0, 100);
+  const pPct = clamp(Math.round(p.hp / p.maxHp * 100), 0, 100);
+  const revealHtml = b.reveal ? `<div class="intents"><div class="intents-title">敌人本回合翻出的行为卡</div><div class="intent-row">${viewBehaviorCard(b.reveal, 'reveal')}</div></div>` : '';
+  const intentHtml = intents.length
+    ? intents.map((c, i) => viewBehaviorCard(c, i === 0 ? 'now' : 'next')).join('')
+    : `<span class="hint">（牌堆已空，下回合重新洗牌）</span>`;
+
+  const playerTurn = b.phase === 'player' && !G.busy;
+  return `<div class="battle">
+    <div class="battle-top">
+      <div class="unit player">
+        <div class="unit-head">${portraitImg(p.img || 'hero', p.icon, 'portrait-battle', p.name)}
+          <div><div class="u-name">${p.name}</div><div class="u-sub">${p.title}</div></div></div>
+        <div class="hpbar"><i style="width:${pPct}%"></i><span>HP ${p.hp}/${p.maxHp}</span></div>
+        <div class="u-stats"><span class="stat">💨 闪避 DC <b>${dodge}</b></span><span class="stat">🐾 感知 <b>${p.attrs.wis}</b>（预览 ${showCount} 张）</span></div>
+        <div class="statuses">${pChips.join('')}${passives}</div>
+      </div>
+      <div class="vs">VS<small>第 ${b.turn} 回合</small><small>${b.phase === 'player' ? '你的回合' : '敌人回合'}</small></div>
+      <div class="unit enemy">
+        <div class="unit-head">${portraitImg(e.img, e.icon, 'portrait-battle enemy', e.name)}
+          <div><div class="u-name">${e.name} <span class="tier ${e.tier}">${TIER_LABEL[e.tier]}</span></div><div class="u-sub">${e.title}</div></div></div>
+        <div class="hpbar enemy"><i style="width:${ePct}%"></i><span>HP ${e.hp}/${e.maxHp}</span></div>
+        <div class="u-stats"><span class="stat">🛡️ 防御 DC <b>${dc}</b></span><span class="stat">💪 ${e.attr.name} +${e.attr.value}</span></div>
+        <div class="statuses">${eChips.join('')}</div>
+        ${revealHtml}
+        <div class="intents">
+          <div class="intents-title">👁 敌人行为牌堆（每回合翻一张）· 感知 ${p.attrs.wis} → 可预览 ${showCount} 张</div>
+          <div class="intent-row">${intentHtml}</div>
+          <div class="pile">牌堆剩余 ${e.draw.length} 张 · 已翻出 ${e.discard.length} 张</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="check-panel">
+      <div class="check-title">${roll ? roll.title : '🎲 检定区'}
+        <span class="limit">本回合：攻击/技能卡 ${atkCount}/3 · 治疗 ${b.healDone ? 1 : 0}/1${b.attackDone ? ' · 攻击已执行' : ''}</span></div>
+      ${viewFormula(roll)}
+      ${viewTray(roll, 'main')}
+      ${viewVerdict(roll)}
+      <div class="actions" style="margin-top:10px">
+        <button class="btn primary" data-act="roll-attack" ${playerTurn && !isHeal && atkCount > 0 ? '' : 'disabled'}>🎲 掷骰攻击</button>
+        <button class="btn primary" data-act="roll-heal" ${playerTurn && isHeal ? '' : 'disabled'}>💚 掷骰治疗</button>
+        <button class="btn" data-act="end-turn" ${playerTurn ? '' : 'disabled'}>结束回合 ⏭</button>
+      </div>
+    </div>
+
+    <div class="hand-title">手牌（点击选中 / 取消；装备与技能提供骰子，消耗品有次数，修正卡只加检定）</div>
+    <div class="hand">${viewHand({ ctx, sel: b.sel, action: 'card', showBasic: true })}</div>
+  </div>`;
+}
+
+/* —— 事件画面 —— */
+function viewEvent() {
+  const ge = G.event, ev = EVENTS[ge.id];
+  const selCards = ge.sel.map(findCard).filter(Boolean);
+  const roll = ge.roll || (selCards.length ? buildEventCheck(selCards) : null);
+  const done = ge.phase === 'done';
+  return `<div class="panel">
+    <div class="panel-head"><span class="p-icon">${ev.icon}</span><div><h2>${ev.name}</h2><div class="p-sub">${ev.check.label}</div></div></div>
+    <p class="story">${ev.text}</p>
+    <div class="check-panel">
+      <div class="check-title">${roll ? roll.title : `🎲 ${ATTRS[ev.check.attr].name}检定 · 目标 DC ${ev.check.dc}`}</div>
+      ${viewFormula(roll)}
+      ${viewTray(roll, 'main')}
+      ${viewVerdict(roll)}
+    </div>
+    ${done
+      ? `<div class="outcome"><p>${ge.outcome.text}</p><ul>${ge.notes.map(n => `<li>${n}</li>`).join('')}</ul>
+         <button class="btn primary" data-act="event-continue">继续前进</button></div>`
+      : `<div class="hand-title">选择带入检定的卡牌（最多 3 张攻击/技能卡 + 1 张修正卡；治疗卡不可用）</div>
+         <div class="hand">${viewHand({ ctx: eventCtx(), sel: ge.sel, action: 'event-card' })}</div>
+         <div class="actions" style="margin-top:12px"><button class="btn primary" data-act="event-roll">🎲 掷骰检定</button></div>`}
+  </div>`;
+}
+
+/* —— 商店画面 —— */
+function viewShop() {
+  const s = G.shop, p = G.player;
+  const items = s.items.map((it, i) => {
+    const c = makeCard(it.id);
+    const cant = p.gold < it.price;
+    return `<div class="shop-item">${viewCard(c, { disabled: it.sold, price: it.price })}
+      <button class="btn small ${it.sold ? '' : 'primary'}" data-act="shop-buy" data-i="${i}" ${it.sold || cant ? 'disabled' : ''}>${it.sold ? '已售出' : `购买 🪙${it.price}`}</button></div>`;
+  }).join('');
+  const deck = p.deck.map(c => `<div class="mini-row">${viewCard(c, { small: true })}
+      <button class="btn tiny" data-act="shop-remove" data-uid="${c.uid}" ${p.gold < SHOP_REMOVE_PRICE || p.deck.length <= 3 ? 'disabled' : ''}>移除 🪙${SHOP_REMOVE_PRICE}</button></div>`).join('');
+  return `<div class="panel">
+    <div class="panel-head"><span class="p-icon">🪙</span><div><h2>小商店</h2><div class="p-sub">金币 ${p.gold} · 牌组 ${deckSize()}/${MAX_DECK}</div></div></div>
+    <div class="shop-items">${items}</div>
+    <h3 style="text-align:center;margin-top:8px">精简牌组（移除一张卡牌，${SHOP_REMOVE_PRICE} 金币）</h3>
+    <div class="hand">${deck}</div>
+    <div class="actions" style="margin-top:14px"><button class="btn primary" data-act="leave">离开商店</button></div>
+  </div>`;
+}
+
+/* —— 营地画面 —— */
+function viewCamp() {
+  const c = G.camp;
+  return `<div class="panel">
+    <div class="panel-head"><span class="p-icon">⛺</span><div><h2>营地</h2><div class="p-sub">篝火噼啪作响，选择如何度过这一夜</div></div></div>
+    <div class="check-panel">
+      <div class="check-title">${c.roll ? c.roll.title : '🎲 检定区'}</div>
+      ${viewFormula(c.roll)}
+      ${viewTray(c.roll, 'main')}
+      ${viewVerdict(c.roll)}
+    </div>
+    ${c.done
+      ? `<div class="outcome"><p>${c.text}</p><button class="btn primary" data-act="leave">继续前进</button></div>`
+      : `<div class="camp-options">
+          <div class="camp-opt" data-act="camp-rest"><div class="ci">💤</div><h3>休整</h3><p>回复 6+1d4 生命（幅度检定，大成功额外 +2）</p></div>
+          <div class="camp-opt" data-act="camp-sharpen"><div class="ci">🐾</div><h3>磨爪</h3><p>下一场战斗的首回合攻击检定 +3</p></div>
+        </div>`}
+  </div>`;
+}
+
+/* —— 战利品画面 —— */
+function viewReward() {
+  const r = G.reward;
+  const enemyDef = r.enemyId ? ENEMIES[r.enemyId] : null;
+  const opts = r.options.map(id => viewCard(makeCard(id), { action: 'reward-pick', id, selected: r.picked === id, disabled: !!r.picked && r.picked !== id })).join('');
+  return `<div class="panel">
+    <div class="panel-head">${enemyDef ? portraitImg(enemyDef.img, '🎁', 'portrait-reward', enemyDef.name) : '<span class="p-icon">🎁</span>'}<div><h2>战利品</h2><div class="p-sub">击败 ${r.enemyName} —— 缴获的行为卡三选一</div></div></div>
+    <div class="reward-gold">🪙 +${r.gold}</div>
+    <div class="hand">${opts}</div>
+    <div class="actions" style="margin-top:14px">
+      <button class="btn primary" data-act="leave">${r.picked ? '继续前进' : '放弃战利品，继续前进'}</button>
+    </div>
+  </div>`;
+}
+
+/* —— 牌组已满：替换 —— */
+function viewReplace() {
+  const rp = G.replace;
+  const deck = G.player.deck.map(c => viewCard(c, { action: 'replace-pick', uid: c.uid })).join('');
+  return `<div class="panel">
+    <div class="panel-head"><span class="p-icon">🔄</span><div><h2>牌组已满（${MAX_DECK} 张）</h2><div class="p-sub">选择一张卡牌移除，以换取新卡</div></div></div>
+    <div class="newcard">${viewCard(makeCard(rp.cardId))}</div>
+    <div class="hand">${deck}</div>
+    <div class="actions" style="margin-top:14px"><button class="btn" data-act="replace-skip">放弃新卡</button></div>
+  </div>`;
+}
+
+/* —— 结局 —— */
+function viewEnding() {
+  const win = G.ending.win, s = G.stats;
+  const boxes = [['回合数', s.turns], ['击败敌人', s.kills], ['检定次数', s.checks], ['掷骰颗数', s.rolls], ['大成功', s.crits], ['探索节点', s.nodes]]
+    .map(([k, v]) => `<div class="stat-box"><b>${v}</b><span>${k}</span></div>`).join('');
+  return `<div class="panel ending ${win ? 'win' : 'lose'}">
+    ${portraitImg('hero', win ? '🏆' : '💀', 'portrait-ending', '猫娘')}
+    <h2>${win ? '通关！骰子女神为你加冕' : '冒险中止'}</h2>
+    <p>${win ? '你击败了龙娘·绯炎，旅途圆满结束。' : '猫娘倒在了旅途中……但骰子还会再转。'}</p>
+    <div class="stats-grid">${boxes}</div>
+    <button class="btn primary big" data-act="start">再来一局</button>
+  </div>`;
+}
+
+function viewStage() {
+  switch (G.screen) {
+    case 'map': return viewMap();
+    case 'battle': return viewBattle();
+    case 'event': return viewEvent();
+    case 'shop': return viewShop();
+    case 'camp': return viewCamp();
+    case 'reward': return viewReward();
+    case 'replace': return viewReplace();
+    case 'ending': return viewEnding();
+    default: return viewMap();
+  }
+}
+
+/* —— 弹窗 —— */
+const RULES_HTML = `
+  <div class="tut-callout"><b>想边学边练？</b>点下方「打开交互式教程」，含 8 节带真实数值例子的分步教学、选牌/掷骰实操与实战演练。</div>
+  <h3>🎲 核心规则</h3>
+  <ul>
+    <li><b>卡牌即骰子</b>：检定时点选卡牌组合，每张卡提供骰子（如 <code>1d4</code>）或固定加值（如 <code>+1</code>）。</li>
+    <li><b>对抗检定</b>（有 DC）：攻击、事件、抵抗魅惑。<code>骰子合计 + 卡牌固定加值 + 修正卡 + 属性加值（一次） ≥ DC</code> 即成功。</li>
+    <li><b>幅度检定</b>（无 DC）：伤害、治疗、营地休整。骰子决定效果大小，不会失败，且不加属性与修正卡。</li>
+    <li><b>大成功</b>：任意一颗骰子掷出满点 → 攻击暴击（伤害 ×2）、治疗额外 +2、事件追加奖励。</li>
+    <li><b>属性加值</b>：每次检定只加一次，取所选卡牌中你属性最高的那一项（事件检定由事件指定属性）。</li>
+  </ul>
+  <h3>📐 一个完整例子</h3>
+  <p>猫娘敏捷 3，打史莱姆娘（防御 DC 8），选 <b>豹爪靴 1d4 ＋ 小刀 1d2 ＋ 幸运符 +1</b>：
+    对抗合计 = <code>1d4 + 1d2 + 1 + 3</code>，期望 8.0，命中率 <b>62.5%</b>，大成功率 <b>62.5%</b>。
+    若掷出 3 和 2 → 合计 9 ≥ 8 命中，伤害 = 骰子合计 5（敏捷与幸运符只加命中、不加伤害）。</p>
+  <h3>🃏 三类卡牌</h3>
+  <ul>
+    <li><b>装备</b>（蓝）：永久存在，无限次提供骰子。</li>
+    <li><b>消耗品</b>（绿）：有使用次数，用完从卡组移除。修正卡只加检定、不加伤害。</li>
+    <li><b>技能卡</b>（粉）：永不消失，使用后进入冷却；检定落空额外 +2 回合冷却。</li>
+  </ul>
+  <h3>⚔️ 战斗</h3>
+  <ul>
+    <li>每回合最多打出 <b>3 张攻击/技能卡 ＋ 1 张修正卡</b>（合成一次攻击检定），以及 <b>1 张治疗卡</b>（与攻击互斥）。</li>
+    <li>敌人每回合从行为牌堆翻一张执行；可预览张数 = <code>1 + ⌊感知/2⌋</code>。</li>
+    <li>你的闪避 DC = <code>6 + 敏捷</code>（猫娘为 9）；敌人攻击合计 ≥ 闪避 DC 才命中。</li>
+  </ul>
+  <h3>🗺 地图</h3>
+  <ul><li>分支随机生成：战斗、精英、商店、事件、营地，第七层是首领。只能沿连线前进。牌组上限 ${MAX_DECK} 张，商店移除卡牌 ${SHOP_REMOVE_PRICE} 金币。</li></ul>`;
+
+function viewModal() {
+  const m = G.modal;
+  if (!m) return '';
+  if (m.type === 'codex') return viewCodex();
+  if (m.type === 'rules') {
+    return `<div class="modal-mask"><div class="modal rules"><h3>📖 规则速查</h3>${RULES_HTML}
+      <div class="actions" style="margin-top:14px">
+        <button class="btn primary" data-act="tut-open">🎓 打开交互式教程</button>
+        <button class="btn" data-act="codex">🃏 卡牌图鉴</button>
+        <button class="btn" data-act="close-modal">明白了</button>
+      </div></div></div>`;
+  }
+  if (m.type === 'deck') {
+    const cards = G.player.deck.map(c => viewCard(c, { small: true })).join('');
+    return `<div class="modal-mask"><div class="modal"><h3>🃏 我的牌组（${deckSize()}/${MAX_DECK}）</h3>
+      <div class="hand">${cards}</div>
+      <div class="actions" style="margin-top:14px"><button class="btn primary" data-act="close-modal">关闭</button></div></div></div>`;
+  }
+  if (m.type === 'check') {
+    const selCards = m.sel.map(findCard).filter(Boolean);
+    let roll = m.roll;
+    if (!roll && selCards.length) {
+      roll = buildCheck({ cards: selCards, attrKey: m.attr, attrBonus: G.player.attrs[m.attr], baseDice: m.baseDice, dc: m.dc });
+      roll.title = `${m.title} · 目标 DC ${m.dc}`;
+    }
+    return `<div class="modal-mask"><div class="modal">
+      <h3>${m.title}</h3><p class="modal-desc">${m.desc}</p>
+      <div class="check-panel">
+        <div class="check-title">${roll ? roll.title : `🎲 检定 · 目标 DC ${m.dc}`}</div>
+        ${viewFormula(roll)}
+        ${viewTray(roll, 'modal')}
+        ${viewVerdict(roll)}
+      </div>
+      ${m.rolled
+        ? `<div class="actions"><button class="btn primary" data-act="modal-continue">继续</button></div>`
+        : `<div class="hand-title">可出牌抵抗（最多 3 张攻击/技能卡 + 1 张修正卡）</div>
+           <div class="hand">${viewHand({ ctx: modalCtx(), sel: m.sel, action: 'modal-card' })}</div>
+           <div class="actions" style="margin-top:12px"><button class="btn primary" data-act="modal-roll">🎲 掷骰抵抗</button></div>`}
+    </div></div>`;
+  }
+  return '';
+}
+
+/** 总渲染入口 */
+function render() {
+  if (typeof syncTutorialPractice === 'function') syncTutorialPractice();
+  const app = document.getElementById('app');
+  if (!app) return;
+  if (T && T.active && (T.step < 7 || !T.practiceStarted)) {
+    app.innerHTML = viewTutorial();
+    return;
+  }
+  if (!G || G.screen === 'title') {
+    app.innerHTML = viewTitle() + (G && G.modal ? viewModal() : '');
+    return;
+  }
+  app.innerHTML = viewHeader()
+    + `<main class="layout"><section class="stage">${viewStage()}</section>${viewLog()}</main>`
+    + viewModal()
+    + (T && T.active ? viewTutorialCoach() : '')
+    + (G.toast ? `<div class="toast">${G.toast}</div>` : '');
+  const list = document.getElementById('log-list');
+  if (list) list.scrollTop = list.scrollHeight;
+}
