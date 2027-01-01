@@ -29,15 +29,13 @@ function removeCardFromDeck(uid) {
   const i = G.player.deck.findIndex(c => c.uid === uid);
   if (i >= 0) G.player.deck.splice(i, 1);
 }
-/** 获得新卡：牌组满时进入「替换」流程（多张新卡依次排队处理） */
-function gainCard(cardId) {
-  if (deckSize() >= MAX_DECK) {
-    if (!G.replace || !Array.isArray(G.replace.queue)) G.replace = { queue: [] };
-    G.replace.queue.push(cardId);
-    return false;
-  }
-  addCardToDeck(cardId);
-  return true;
+/** 获得新卡：牌组无张数上限，直接加入 */
+function gainCard(cardId) { addCardToDeck(cardId); return true; }
+
+/** 卡牌出售价：原价 50%（向下取整，最低 1 金币） */
+function sellPrice(card) {
+  if (!card || card.type === 'basic') return 0;
+  return Math.max(1, Math.floor((card.price || 0) * SELL_RATE));
 }
 
 /** 结算卡牌代价：消耗品扣次数（用完移除）、技能卡进入冷却（检定失败冷却更长） */
@@ -95,7 +93,7 @@ function createState() {
   return {
     screen: 'title', race: 'catgirl',
     player: null, map: null, pos: { layer: 0, idx: 0 },
-    battle: null, event: null, shop: null, camp: null, reward: null, replace: null, ending: null,
+    battle: null, event: null, shop: null, camp: null, reward: null, ending: null,
     modal: null, toast: null, log: [], busy: false,
     stats: { turns: 0, kills: 0, checks: 0, rolls: 0, crits: 0, nodes: 0 },
   };

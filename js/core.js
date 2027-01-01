@@ -32,7 +32,6 @@ const ATTR_ORDER = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 
 const TYPE_LABEL = { equip: '装备', consumable: '消耗品', skill: '技能', basic: '基础动作' };
 const KIND_LABEL = { attack: '攻击', heal: '治疗', mod: '修正', passive: '被动' };
-const MAX_DECK = 10;          // 牌组容量上限
 
 /* 卡牌库
  * type : equip 永久装备 | consumable 消耗品（有使用次数）| skill 技能卡（冷却，永不消失）
@@ -247,7 +246,7 @@ const SHOP_POOL = ['potion', 'bandage', 'catnip_tea', 'moon_dew', 'whetstone', '
                    'night_raid', 'star_shot', 'lullaby', 'dragon_ward',
                    'apprentice_staff', 'chant_staff', 'starlight_staff', 'dragonword_staff',
                    'charm_sachet', 'dream_incense', 'blood_rose'];
-const SHOP_REMOVE_PRICE = 30;   // 商店移除卡牌服务价格
+const SELL_RATE = 0.5;          // 商店出售卡牌的回收比例（原价 50%）
 
 /* ============ 3. 骰子引擎 ============ */
 

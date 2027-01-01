@@ -44,8 +44,8 @@ async function eventRoll() {
   if (outcome.gold) { p.gold = Math.max(0, p.gold + outcome.gold); notes.push(`金币 ${outcome.gold > 0 ? '+' : ''}${outcome.gold}`); }
   if (outcome.heal) { const n = rollFormulaAmount(outcome.heal); p.hp = Math.min(p.maxHp, p.hp + n); notes.push(`治疗 +${n}（${outcome.heal}）`); }
   if (outcome.card) {
-    const ok = gainCard(outcome.card);
-    notes.push(ok ? `获得卡牌【${CARD_DB[outcome.card].name}】` : `牌组已满：需替换才能获得【${CARD_DB[outcome.card].name}】`);
+    gainCard(outcome.card);
+    notes.push(`获得卡牌【${CARD_DB[outcome.card].name}】`);
   }
   consumeCards(cards, { applyCd: false });
   ge.outcome = outcome; ge.notes = notes; ge.phase = 'done';
@@ -68,19 +68,20 @@ function buyItem(i) {
   const it = G.shop.items[i];
   if (!it || it.sold) return;
   if (G.player.gold < it.price) { toast('金币不足'); return; }
-  if (deckSize() >= MAX_DECK) { toast(`牌组已满（${MAX_DECK} 张），可先移除卡牌`); return; }
   G.player.gold -= it.price; it.sold = true;
   addCardToDeck(it.id);
   log(`🪙 购买【${CARD_DB[it.id].name}】，花费 ${it.price} 金币。`, 'good');
   render();
 }
-function shopRemove(uid) {
-  if (G.player.gold < SHOP_REMOVE_PRICE) { toast('金币不足'); return; }
+function shopSell(uid) {
+  if (!G.shop) return;
   if (deckSize() <= 3) { toast('牌组至少保留 3 张卡'); return; }
   const c = findCard(uid); if (!c) return;
-  G.player.gold -= SHOP_REMOVE_PRICE;
+  const price = sellPrice(c);
+  if (price <= 0) { toast('这张卡无法出售'); return; }
   removeCardFromDeck(uid);
-  log(`🗑️ 移除【${c.name}】，花费 ${SHOP_REMOVE_PRICE} 金币。`, 'warn');
+  G.player.gold += price;
+  log(`🪙 出售【${c.name}】，获得 ${price} 金币。`, 'good');
   render();
 }
 
@@ -124,7 +125,7 @@ function campSharpen() {
   render();
 }
 
-/* —— 战利品 / 牌组替换 —— */
+/* —— 战利品 / 商店出售 —— */
 /** 战利品：点选 / 改选（仅暂存，确认前不放进牌组） */
 function rewardToggle(idx) {
   const r = G.reward;
@@ -144,43 +145,22 @@ function rewardToggle(idx) {
   }
   render();
 }
-/** 确认领取：把当前选中的卡牌放入牌组（牌组满则进入替换流程） */
+/** 确认领取：把当前选中的卡牌放入牌组（牌组无张数上限） */
 function rewardConfirm() {
   const r = G.reward;
   if (!r) return;
   const ids = r.sel.slice().sort((a, b) => a - b).map(i => r.options[i]).filter(Boolean);
   if (!ids.length) { toast('先点选卡牌，再确认领取'); return; }
-  const got = [], pending = [];
-  for (const id of ids) (gainCard(id) ? got : pending).push(id);
-  for (const id of got) log(`🎁 收下战利品【${CARD_DB[id].name}】。`, 'good');
-  if (pending.length) {
-    log(`🃏 牌组已满：【${pending.map(id => CARD_DB[id].name).join('】【')}】需替换旧卡才能获得。`, 'warn');
+  for (const id of ids) {
+    gainCard(id);
+    log(`🎁 收下战利品【${CARD_DB[id].name}】。`, 'good');
   }
   G.reward = null;
-  G.screen = G.replace ? 'replace' : 'map';
-  render();
-}
-function replacePick(uid) {
-  const rp = G.replace;
-  if (!rp || !rp.queue || !rp.queue.length) return;
-  const cardId = rp.queue[0];
-  const c = findCard(uid);
-  if (c) { removeCardFromDeck(uid); log(`🔄 用【${CARD_DB[cardId].name}】替换了【${c.name}】。`, 'warn'); }
-  addCardToDeck(cardId);
-  rp.queue.shift();
-  if (!rp.queue.length) { G.replace = null; G.screen = 'map'; }
-  render();
-}
-function replaceSkip() {
-  const rp = G.replace;
-  if (!rp || !rp.queue || !rp.queue.length) { G.replace = null; G.screen = 'map'; render(); return; }
-  const id = rp.queue.shift();
-  log(`放弃新卡【${CARD_DB[id].name}】。`, 'info');
-  if (!rp.queue.length) { G.replace = null; G.screen = 'map'; }
+  G.screen = 'map';
   render();
 }
 function leaveNode() {
   G.battle = null; G.event = null; G.shop = null; G.camp = null; G.reward = null;
-  G.screen = G.replace ? 'replace' : 'map';
+  G.screen = 'map';
   render();
 }

@@ -137,7 +137,7 @@ function viewHeader() {
     <div class="res">
       ${passives}
       <span class="pill">🪙 ${p.gold}</span>
-      <span class="pill">🃏 ${deckSize()}/${MAX_DECK}</span>
+      <span class="pill">🃏 ${deckSize()} 张</span>
       <span class="pill">🗺 第 ${G.pos.layer}/${MAP_LAYERS} 层</span>
       <button class="btn small" data-act="deck">卡组</button>
       <button class="btn small" data-act="codex">图鉴</button>
@@ -366,12 +366,16 @@ function viewShop() {
     return `<div class="shop-item">${viewCard(c, { disabled: it.sold, price: it.price })}
       <button class="btn small ${it.sold ? '' : 'primary'}" data-act="shop-buy" data-i="${i}" ${it.sold || cant ? 'disabled' : ''}>${it.sold ? '已售出' : `购买 🪙${it.price}`}</button></div>`;
   }).join('');
-  const deck = p.deck.map(c => `<div class="mini-row">${viewCard(c, { small: true })}
-      <button class="btn tiny" data-act="shop-remove" data-uid="${c.uid}" ${p.gold < SHOP_REMOVE_PRICE || p.deck.length <= 3 ? 'disabled' : ''}>移除 🪙${SHOP_REMOVE_PRICE}</button></div>`).join('');
+  const canSell = p.deck.length > 3;
+  const deck = p.deck.map(c => {
+    const sp = sellPrice(c);
+    return `<div class="mini-row">${viewCard(c, { small: true })}
+      <button class="btn tiny" data-act="shop-sell" data-uid="${c.uid}" ${canSell ? '' : 'disabled'} title="${canSell ? `出售可得 ${sp} 金币` : '牌组至少保留 3 张卡'}">出售 🪙+${sp}</button></div>`;
+  }).join('');
   return `<div class="panel">
-    <div class="panel-head"><span class="p-icon">🪙</span><div><h2>小商店</h2><div class="p-sub">金币 ${p.gold} · 牌组 ${deckSize()}/${MAX_DECK}</div></div></div>
+    <div class="panel-head"><span class="p-icon">🪙</span><div><h2>小商店</h2><div class="p-sub">金币 ${p.gold} · 牌组 ${deckSize()} 张（无上限）</div></div></div>
     <div class="shop-items">${items}</div>
-    <h3 style="text-align:center;margin-top:8px">精简牌组（移除一张卡牌，${SHOP_REMOVE_PRICE} 金币）</h3>
+    <h3 style="text-align:center;margin-top:8px">出售卡牌（按原价 ${Math.round(SELL_RATE * 100)}% 回收，牌组至少保留 3 张）</h3>
     <div class="hand">${deck}</div>
     <div class="actions" style="margin-top:14px"><button class="btn primary" data-act="leave">离开商店</button></div>
   </div>`;
@@ -423,21 +427,6 @@ function viewReward() {
   </div>`;
 }
 
-/* —— 牌组已满：替换 —— */
-function viewReplace() {
-  const rp = G.replace;
-  if (!rp || !rp.queue || !rp.queue.length) return '';
-  const cardId = rp.queue[0];
-  const rest = rp.queue.length - 1;
-  const deck = G.player.deck.map(c => viewCard(c, { action: 'replace-pick', uid: c.uid })).join('');
-  return `<div class="panel">
-    <div class="panel-head"><span class="p-icon">🔄</span><div><h2>牌组已满（${MAX_DECK} 张）</h2><div class="p-sub">${rest > 0 ? `共 ${rp.queue.length} 张待处理新卡，当前第 1 张：选择一张卡牌移除，以换取新卡` : '选择一张卡牌移除，以换取新卡'}</div></div></div>
-    <div class="newcard">${viewCard(makeCard(cardId))}</div>
-    <div class="hand">${deck}</div>
-    <div class="actions" style="margin-top:14px"><button class="btn" data-act="replace-skip">放弃新卡${rest > 0 ? '（处理下一张）' : ''}</button></div>
-  </div>`;
-}
-
 /* —— 结局 —— */
 function viewEnding() {
   const win = G.ending.win, s = G.stats;
@@ -460,7 +449,6 @@ function viewStage() {
     case 'shop': return viewShop();
     case 'camp': return viewCamp();
     case 'reward': return viewReward();
-    case 'replace': return viewReplace();
     case 'ending': return viewEnding();
     default: return viewMap();
   }
@@ -506,8 +494,8 @@ const RULES_HTML = `
     <li>治疗、营地休整与事件检定同样使用掷骰演出弹窗，点确认后生效。</li>
   </ul>
   <h3>🗺 地图</h3>
-  <ul><li>分支随机生成：战斗、精英、商店、事件、营地，第七层是首领。只能沿连线前进。牌组上限 ${MAX_DECK} 张，商店移除卡牌 ${SHOP_REMOVE_PRICE} 金币。</li>
-    <li><b>战利品</b>：普通敌人三选一，精英四选二（最多选 2 张）。点卡片只是暂存选中，确认前可随时改选其他卡；点「确认领取」后才放入牌组，牌组满则进入替换流程。</li></ul>`;
+  <ul><li>分支随机生成：战斗、精英、商店、事件、营地，第七层是首领。只能沿连线前进。牌组没有张数上限；商店可按原价 ${Math.round(SELL_RATE * 100)}% 出售不需要的卡牌（向下取整，最低 1 金币；牌组至少保留 3 张）。</li>
+    <li><b>战利品</b>：普通敌人三选一，精英四选二（最多选 2 张）。点卡片只是暂存选中，确认前可随时改选其他卡；点「确认领取」后直接放入牌组。</li></ul>`;
 
 function viewModal() {
   const m = G.modal;
@@ -523,7 +511,7 @@ function viewModal() {
   }
   if (m.type === 'deck') {
     const cards = G.player.deck.map(c => viewCard(c, { small: true })).join('');
-    return `<div class="modal-mask"><div class="modal"><h3>🃏 我的牌组（${deckSize()}/${MAX_DECK}）</h3>
+    return `<div class="modal-mask"><div class="modal"><h3>🃏 我的牌组（${deckSize()} 张）</h3>
       <div class="hand">${cards}</div>
       <div class="actions" style="margin-top:14px"><button class="btn primary" data-act="close-modal">关闭</button></div></div></div>`;
   }

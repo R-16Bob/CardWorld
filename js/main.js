@@ -21,13 +21,11 @@ const ACTIONS = {
   'event-roll': () => eventRoll(),
   'event-continue': () => leaveNode(),
   'shop-buy': el => buyItem(+el.dataset.i),
-  'shop-remove': el => shopRemove(el.dataset.uid),
+  'shop-sell': el => shopSell(el.dataset.uid),
   'camp-rest': () => campRest(),
   'camp-sharpen': () => campSharpen(),
   'reward-toggle': el => { Sound.click(); rewardToggle(+el.dataset.idx); },
   'reward-confirm': () => rewardConfirm(),
-  'replace-pick': el => replacePick(el.dataset.uid),
-  'replace-skip': () => replaceSkip(),
   'leave': () => leaveNode(),
 
   // 防御检定弹窗
