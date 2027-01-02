@@ -201,7 +201,7 @@ function campSharpen() {
   if (c.done) return;
   G.player.sharpen = 3;
   c.done = true;
-  c.text = '你把爪子磨得雪亮：下一场战斗的首回合攻击检定 +3。';
+  c.text = '你把爪子磨得雪亮：下一场战斗的首回合命中检定 +3。';
   log('🐾 ' + c.text, 'good');
   render();
 }

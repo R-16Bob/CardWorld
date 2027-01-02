@@ -19,7 +19,7 @@ function makeCard(id) {
 /** 基础动作：不占牌组、无限次的保底攻击 */
 function basicCard() {
   return { uid: 'basic', id: 'basic', name: '徒手攻击', type: 'basic', kind: 'attack', attr: 'str',
-           dice: '1d2', bonus: 0, icon: '✊', desc: '力量检定 1d2。基础动作，不占牌组。' };
+           dice: '1d3', bonus: 0, icon: '✊', desc: '力量检定 1d3。基础动作，不占牌组。' };
 }
 function findCard(uid) {
   if (uid === 'basic') return basicCard();

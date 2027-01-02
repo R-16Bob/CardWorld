@@ -16,6 +16,8 @@
  *   stamps         { success, crit, fail } 自定义印章文案
  *   detail         (res) => 印章下方的一行说明
  *   continueLabel  确认按钮文案，或 (res) => 文案
+ *   carryResults   与骰子等长的数组：非空值表示该骰固定取此点数（不重投），null/undefined 正常随机。
+ *                  用于「命中阶段掷出满点的骰子，在伤害阶段固定取最高值」的奖励规则
  * 返回 { diceSum, total, crit, critBonus, success, amount, final, results }
  */
 function ensureRollLayer() {
@@ -103,7 +105,8 @@ function viewRollShow(roll, o) {
 async function showDice(roll, opts = {}) {
   const mode = opts.mode || (roll.dc != null ? 'check' : 'amount');
   const layer = ensureRollLayer();
-  const results = roll.dice.map(d => randInt(1, d.sides));
+  const carry = Array.isArray(opts.carryResults) ? opts.carryResults : null;
+  const results = roll.dice.map((d, i) => (carry && carry[i] != null) ? carry[i] : randInt(1, d.sides));
   roll.results = results;
   roll.phase = 'rolling';
   const r = resolveRoll(roll);
@@ -155,6 +158,11 @@ async function showDice(roll, opts = {}) {
       die.classList.add('crit');
       die.querySelector('.rdie-tag').classList.add('on');
     }
+    if (carry && carry[i] != null) {          // 继承自命中阶段的满点骰：固定取满值，给可见标记
+      const tag = die.querySelector('.rdie-tag');
+      tag.textContent = '满点继承';
+      tag.classList.add('on');
+    }
     Sound.diceLand(isMax && critDice);
     await sleep(170);
   }
@@ -175,8 +183,17 @@ async function showDice(roll, opts = {}) {
   const parts = [];
   if (roll.dice.length) {
     if (mode !== 'check' && roll.charmMax) {
-      parts.push(`骰点 ${results.join(' + ')}`);
-      parts.push(`魅力取高后 ${r.amountDice}`);
+      // 魅惑通道伤害明细：非魅力骰点正常相加，魅力骰只计最高一颗（如「骰点 1 + 2 = 3 ＋ 魅力最高 3 = 6」）
+      const charmVals = [], otherVals = [];
+      roll.dice.forEach((d, i) => (d.attr === 'cha' ? charmVals : otherVals).push(results[i] || 0));
+      if (charmVals.length) {
+        const segs = [];
+        if (otherVals.length) segs.push(`骰点 ${otherVals.join(' + ')} = ${otherVals.reduce((a, b) => a + b, 0)}`);
+        segs.push(`魅力最高 ${Math.max(...charmVals)}`);
+        parts.push(`${segs.join(' + ')} = ${r.amountDice}`);
+      } else {
+        parts.push(`骰点 ${results.join(' + ')} = ${diceSum}`);
+      }
     } else {
       parts.push(`骰点 ${results.join(' + ')} = ${diceSum}`);
     }

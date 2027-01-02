@@ -99,7 +99,7 @@ const CARD_DB = {
   blood_rose:   { name: '血色蔷薇', type: 'consumable', kind: 'attack', attr: 'cha', dice: '2d3', uses: 2, icon: '🌹', price: 38, desc: '魅力检定 2d3。无附加效果——点数大、纯粹的魅惑伤害。可用 2 次。' },
 
   /* —— 卡特琳娜专属初始卡（不进商店 / 掉落池） —— */
-  parasol:      { name: '阳伞',   type: 'equip', kind: 'attack', attr: 'cha', dice: '1d5', icon: '🌂', price: 60, special: 'daze', exclusive: 'katerina', desc: '魅力检定 1d5。命中后目标下回合所有检定 -1。永久装备（卡特琳娜专属初始装备）。' },
+  parasol:      { name: '阳伞',   type: 'equip', kind: 'attack', attr: 'cha', dice: '1d5', icon: '🌂', price: 60, special: 'daze', exclusive: 'katerina', desc: '魅力检定 1d5。命中后目标心悸——下一次行动所有检定 -1。永久装备（卡特琳娜专属初始装备）。' },
   blood_feast:  { name: '血之盛宴', type: 'skill', kind: 'attack', attr: 'dex', dice: '2d3', bonus: 2, cd: 4, icon: '🩸', price: 80, special: 'lifesteal', exclusive: 'katerina', desc: '敏捷检定 2d3+2。命中后回复造成伤害一半的生命（向下取整）。冷却 4 回合（卡特琳娜专属技能）。' },
 
   /* —— 智力消耗法杖：越强次数越少 —— */
@@ -112,7 +112,7 @@ const CARD_DB = {
   night_raid:   { name: '夜行飞刃', type: 'consumable', kind: 'attack', attr: 'dex', dice: '1d6', bonus: 1, uses: 2, icon: '🌒', price: 42, special: 'expose', desc: '淬了夜色的薄刃，出手无声。敏捷检定 1d6+1，命中后敌人防御 DC -2（2 回合），可用 2 次。' },
   star_shot:    { name: '星屑连射', type: 'skill', kind: 'attack', attr: 'int', dice: '1d10', cd: 3, icon: '🌟', price: 72, desc: '智力检定 1d10。通用技能：单颗大骰面、不加固定值，是智力型的稳定输出手段。冷却 3 回合。' },
   gale_flurry:  { name: '疾风连刺', type: 'skill', kind: 'attack', attr: 'dex', dice: '3d2', cd: 3, icon: '🌪️', price: 68, desc: '敏捷检定 3d2。通用技能：三颗低面骰、满点率高，是最容易打出暴击的敏捷输出手段。冷却 3 回合。' },
-  lullaby:      { name: '安眠曲',   type: 'skill', kind: 'attack', attr: 'cha', dice: '2d3', cd: 5, icon: '🎵', price: 78, special: 'charm', desc: '魅力检定 2d3。通用技能：命中则敌人下回合无法行动。冷却 5 回合。' },
+  lullaby:      { name: '安眠曲',   type: 'skill', kind: 'attack', attr: 'cha', dice: '2d3', cd: 5, icon: '🎵', price: 78, special: 'charm', desc: '魅力检定 2d3。通用技能：命中则敌人下一次行动无法行动（跳过其紧接着的敌方回合）。冷却 5 回合。' },
   dragon_ward:  { name: '龙鳞护石', type: 'consumable', kind: 'heal', attr: 'con', dice: '1d6', bonus: 2, uses: 2, icon: '🛡️', price: 48, desc: '龙娘褪下的鳞片磨成护石，握紧时暖流涌遍全身。回复 2+1d6 生命，可用 2 次。' },
 
   /* —— 特殊事件专属卡（只由对应事件的检定分支获得，不进商店 / 常规掉落池） —— */
@@ -148,13 +148,13 @@ const RACES = {
     passives: [],
     blurb: '高魅力 · 阳伞压制 · 吸血',
     preview: '魅力 3 / 敏捷 2 / 感知 2 / 其余 1',
-    desc: '流派：魅力魅惑与吸血续航。<br>初始牌组：阳伞（魅力 1d5，命中使对方下回合检定 -1）、魅惑之瞳、血之盛宴（敏捷 2d3+2，命中回复伤害一半生命）、飞镖 ×5、血色蔷薇 ×2、药水 ×2。',
+    desc: '流派：魅力魅惑与吸血续航。<br>初始牌组：阳伞（魅力 1d5，命中使对方下一次行动检定 -1）、魅惑之瞳、血之盛宴（敏捷 2d3+2，命中回复伤害一半生命）、飞镖 ×5、血色蔷薇 ×2、药水 ×2。',
   },
 };
 const RACE_ORDER = ['catgirl', 'katerina'];
 
 /* 敌人
- * hp / dc（防御 DC） / will（意志 DC，魅力抗性） / attr（攻击检定使用的属性加值）
+ * hp / dc（防御 DC） / will（意志 DC，魅力抗性） / attr（命中检定使用的属性加值）
  * 意志 DC 设计：普通敌人略占便宜（低于防御）、会用魅惑的敌人更高、首领最高
  * behaviors : 3~6 张行为卡，每回合翻一张；pattern: 'shuffle' 洗牌 | 'cycle' 固定节奏
  * loot      : 击败后可缴获的卡牌（普通敌人只掉消耗品 / 装备；技能只在精英专属奖励与商店出现）
@@ -164,10 +164,10 @@ const ENEMIES = {
     name: '史莱姆娘', title: '黏糊糊的通道守卫', icon: '🟢', img: 'slime', tier: 'normal',
     hp: 20, dc: 8, will: 6, attr: { key: 'str', name: '力量', value: 5 },
     behaviors: [
-      { name: '弹跳撞击', type: 'attack', dice: '1d4', bonus: 1, icon: '🟢', desc: '攻击检定 vs 你的闪避 DC' },
-      { name: '黏液包裹', type: 'debuff', effect: { atkPenalty: 2 }, icon: '🧪', desc: '你下回合攻击检定 -2' },
-      { name: '弹跳撞击', type: 'attack', dice: '1d4', bonus: 1, icon: '🟢', desc: '攻击检定 vs 你的闪避 DC' },
-      { name: '黏液包裹', type: 'debuff', effect: { atkPenalty: 2 }, icon: '🧪', desc: '你下回合攻击检定 -2' },
+      { name: '弹跳撞击', type: 'attack', dice: '1d4', bonus: 1, icon: '🟢', desc: '命中检定 vs 你的闪避 DC' },
+      { name: '黏液包裹', type: 'debuff', effect: { atkPenalty: 2 }, icon: '🧪', desc: '你下一次行动的命中检定 -2' },
+      { name: '弹跳撞击', type: 'attack', dice: '1d4', bonus: 1, icon: '🟢', desc: '命中检定 vs 你的闪避 DC' },
+      { name: '黏液包裹', type: 'debuff', effect: { atkPenalty: 2 }, icon: '🧪', desc: '你下一次行动的命中检定 -2' },
     ],
     loot: ['bounce_strike', 'slime_gel', 'slime_acid'], gold: [10, 16],
   },
@@ -175,10 +175,10 @@ const ENEMIES = {
     name: '狼娘', title: '林间的猎手', icon: '🐺', img: 'wolf', tier: 'normal',
     hp: 28, dc: 10, will: 9, attr: { key: 'str', name: '力量', value: 5 },
     behaviors: [
-      { name: '撕咬',     type: 'attack', dice: '1d6', bonus: 1, icon: '🦷', desc: '攻击检定 vs 你的闪避 DC' },
-      { name: '咆哮蓄力', type: 'charge', bonus: 3, icon: '🐺', desc: '下一次攻击的检定与伤害 +3' },
-      { name: '撕咬',     type: 'attack', dice: '1d6', bonus: 1, icon: '🦷', desc: '攻击检定 vs 你的闪避 DC' },
-      { name: '撕咬',     type: 'attack', dice: '1d6', bonus: 1, icon: '🦷', desc: '攻击检定 vs 你的闪避 DC' },
+      { name: '撕咬',     type: 'attack', dice: '1d6', bonus: 1, icon: '🦷', desc: '命中检定 vs 你的闪避 DC' },
+      { name: '咆哮蓄力', type: 'charge', bonus: 3, icon: '🐺', desc: '下一次行动的命中检定与伤害 +3' },
+      { name: '撕咬',     type: 'attack', dice: '1d6', bonus: 1, icon: '🦷', desc: '命中检定 vs 你的闪避 DC' },
+      { name: '撕咬',     type: 'attack', dice: '1d6', bonus: 1, icon: '🦷', desc: '命中检定 vs 你的闪避 DC' },
     ],
     loot: ['wolf_bite', 'wolf_howl', 'wolf_fang'], gold: [14, 20],
   },
@@ -186,11 +186,11 @@ const ENEMIES = {
     name: '蛛娘·夜歌', title: '精英 · 盘丝洞的主人', icon: '🕷️', img: 'spider', tier: 'elite',
     hp: 40, dc: 11, will: 12, attr: { key: 'str', name: '力量', value: 5 },
     behaviors: [
-      { name: '毒牙',     type: 'attack', dice: '1d4', bonus: 2, icon: '🕷️', desc: '攻击检定 vs 你的闪避 DC' },
+      { name: '毒牙',     type: 'attack', dice: '1d4', bonus: 2, icon: '🕷️', desc: '命中检定 vs 你的闪避 DC' },
       { name: '魅惑',     type: 'charm',  dc: 11, icon: '💗', desc: 'vs 意志 DC11：失败则你下回合无法攻击' },
-      { name: '蛛丝束缚', type: 'debuff', effect: { atkPenalty: 2 }, icon: '🕸️', desc: '你下回合攻击检定 -2' },
-      { name: '毒牙',     type: 'attack', dice: '1d4', bonus: 2, icon: '🕷️', desc: '攻击检定 vs 你的闪避 DC' },
-      { name: '毒牙',     type: 'attack', dice: '1d4', bonus: 2, icon: '🕷️', desc: '攻击检定 vs 你的闪避 DC' },
+      { name: '蛛丝束缚', type: 'debuff', effect: { atkPenalty: 2 }, icon: '🕸️', desc: '你下一次行动的命中检定 -2' },
+      { name: '毒牙',     type: 'attack', dice: '1d4', bonus: 2, icon: '🕷️', desc: '命中检定 vs 你的闪避 DC' },
+      { name: '毒牙',     type: 'attack', dice: '1d4', bonus: 2, icon: '🕷️', desc: '命中检定 vs 你的闪避 DC' },
     ],
     loot: ['venom_fang', 'spider_silk', 'charm_silk'], gold: [32, 42],
   },
@@ -198,11 +198,11 @@ const ENEMIES = {
     name: '龙娘·绯炎', title: '首领 · 绯红之鳞', icon: '🐉', img: 'dragon', tier: 'boss', pattern: 'cycle',
     hp: 52, dc: 12, will: 13, attr: { key: 'str', name: '力量', value: 5 },
     behaviors: [
-      { name: '龙爪',     type: 'attack', dice: '1d6', bonus: 1, icon: '🐉', desc: '攻击检定 vs 你的闪避 DC' },
-      { name: '龙威蓄力', type: 'charge', bonus: 3, icon: '🔥', desc: '下一次攻击的检定与伤害 +3' },
+      { name: '龙爪',     type: 'attack', dice: '1d6', bonus: 1, icon: '🐉', desc: '命中检定 vs 你的闪避 DC' },
+      { name: '龙威蓄力', type: 'charge', bonus: 3, icon: '🔥', desc: '下一次行动的命中检定与伤害 +3' },
       { name: '龙息',     type: 'attack', dice: '2d4', bonus: 2, icon: '🔥', desc: '蓄力后的大招' },
-      { name: '龙爪',     type: 'attack', dice: '1d6', bonus: 1, icon: '🐉', desc: '攻击检定 vs 你的闪避 DC' },
-      { name: '摆尾',     type: 'attack', dice: '1d4', bonus: 3, icon: '🐲', desc: '攻击检定 vs 你的闪避 DC' },
+      { name: '龙爪',     type: 'attack', dice: '1d6', bonus: 1, icon: '🐉', desc: '命中检定 vs 你的闪避 DC' },
+      { name: '摆尾',     type: 'attack', dice: '1d4', bonus: 3, icon: '🐲', desc: '命中检定 vs 你的闪避 DC' },
     ],
     loot: ['dragon_breath', 'dragon_ward'], gold: [80, 100],   // 首领击败后直接进入结局，不掉落
   },

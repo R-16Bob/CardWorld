@@ -72,7 +72,7 @@ function viewFormula(roll, removable = false) {
     const rmv = removable ? `rmv" data-act="card" data-uid="${c.uid}" title="点击取消这张卡` : '';
     chips.push(`<span class="fchip mod ${rmv}">${c.icon || '🍀'} ${c.bonus}<small>${c.name}</small></span>`);
   }
-  if (roll.charmMax) chips.push(`<span class="fchip charm">💗 取最高<small>魅力骰只计一颗</small></span>`);
+  // 注：「取最高」只作用于伤害阶段，检定时魅力骰正常计值，这里不显示该芯片
   if (roll.attrKey) chips.push(`<span class="fchip attr">${ATTRS[roll.attrKey].icon} ${ATTRS[roll.attrKey].name} ${roll.attrBonus}<small>属性加值</small></span>`);
   for (const m of (roll.mods || [])) chips.push(`<span class="fchip mod">${m.value > 0 ? '+' : ''}${m.value}<small>${m.label}</small></span>`);
   const stats = [`合计期望 <b>${roll.expect.toFixed(1)}</b>`];
@@ -147,7 +147,7 @@ function viewHeader() {
     <div class="res">
       ${passives}
       ${p.ward > 0 ? `<span class="pill ward-pill" title="护身结界：下一次受到的伤害减少 ${p.ward} 点">🛡️ 结界 -${p.ward}</span>` : ''}
-      ${p.sharpen > 0 ? `<span class="pill ward-pill" title="下一场战斗首回合攻击检定 +${p.sharpen}">⚔️ 磨刃 +${p.sharpen}</span>` : ''}
+      ${p.sharpen > 0 ? `<span class="pill ward-pill" title="下一场战斗首回合命中检定 +${p.sharpen}">⚔️ 磨刃 +${p.sharpen}</span>` : ''}
       <span class="pill">🪙 ${p.gold}</span>
       <span class="pill">🃏 ${deckSize()} 张</span>
       <span class="pill equip-pill" title="同时最多装备 ${EQUIP_SLOTS} 件；只有已装备的装备会进入检定与战斗手牌（可在卡组页调整）">🛡 装备 ${equippedCount()}/${EQUIP_SLOTS}</span>
@@ -320,7 +320,50 @@ function btHandGroup(page) {
   return [basicCard()].concat(deck.filter(c => c.type !== 'consumable'));
 }
 
+/** 状态芯片（敌我统一格式）：图标 状态名 · 效果 · 剩余 */
+function stChip(icon, name, effect, dur, cls) {
+  return `<span class="bt-chip ${cls}"><b>${icon} ${name}</b><i>${effect}</i>${dur ? `<em>${dur}</em>` : ''}</span>`;
+}
+/** DC 浮窗说明：净值 + 来源明细（多行，配 #global-tip 的 pre-line 排版） */
+function dcTip(label, base, key, net) {
+  const src = (G.battle.enemy.statuses || []).filter(s => s.stats[key]).map(s => `${s.name} −${s.stats[key]}`);
+  return `${label} ${base} → ${net}\n${src.length ? src.join('、') + '（多状态并存取最高生效）' : '暂无状态影响'}`;
+}
+/** 全局悬浮说明框：挂在 body 上，不受面板 overflow 裁剪；跟随 [data-tip] 元素显示 */
+function ensureGlobalTip() {
+  let tip = document.getElementById('global-tip');
+  if (tip) return tip;
+  tip = document.createElement('div');
+  tip.id = 'global-tip';
+  tip.hidden = true;
+  document.body.appendChild(tip);
+  document.addEventListener('mouseover', e => {
+    const el = e.target.closest && e.target.closest('[data-tip]');
+    if (!el) return;
+    tip.textContent = el.getAttribute('data-tip');
+    tip.hidden = false;
+    positionGlobalTip(el, tip);
+  });
+  document.addEventListener('mouseout', e => {
+    if (e.target.closest && e.target.closest('[data-tip]')) tip.hidden = true;
+  });
+  window.addEventListener('scroll', () => { tip.hidden = true; }, true);
+  return tip;
+}
+function positionGlobalTip(el, tip) {
+  tip.style.left = '0px'; tip.style.top = '0px';   // 先复位再测量，避免旧位置影响宽高
+  const r = el.getBoundingClientRect();
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let x = r.left + r.width / 2 - tw / 2;
+  x = Math.max(8, Math.min(x, window.innerWidth - tw - 8));
+  let y = r.top - th - 10;
+  if (y < 8) y = r.bottom + 10;                    // 上方放不下则放到下方
+  tip.style.left = Math.round(x) + 'px';
+  tip.style.top = Math.round(y) + 'px';
+}
+
 function viewBattle() {
+  ensureGlobalTip();
   const b = G.battle, p = G.player, e = b.enemy;
   const dodge = playerDodgeDC();
   const dc = enemyDefDC(e);
@@ -338,21 +381,23 @@ function viewBattle() {
   const showCount = previewCount();
   const intents = e.draw.slice(0, showCount);
 
-  // 玩家状态（紧凑）
+  // 玩家状态（与敌方同一格式：图标 状态名 · 效果 · 剩余）
   const pChips = [];
-  if (b.player.atkBonus) pChips.push(`<span class="bt-chip good">磨爪 +${b.player.atkBonus}</span>`);
-  if (b.player.atkPenalty) pChips.push(`<span class="bt-chip bad">黏液 ${b.player.atkPenalty}</span>`);
-  if (b.player.noAttack) pChips.push(`<span class="bt-chip bad">被魅惑 · 无法攻击</span>`);
+  if (b.player.atkBonus) pChips.push(stChip('🐾', '磨爪', `命中检定 +${b.player.atkBonus}`, '首回合', 'good'));
+  for (const s of b.player.statuses) pChips.push(stChip(s.icon, s.name, `命中检定 −${s.value}`, '1回合', 'bad'));
+  if (b.player.noAttack) pChips.push(stChip('💗', '被魅惑', '无法攻击', '本回合', 'bad'));
   if (!pChips.length) pChips.push(`<span class="bt-chip">状态正常</span>`);
   const passives = p.passives.map(ps => `<span class="bt-chip ${ps.cdLeft > 0 ? '' : 'good'}">${ps.name} · ${ps.cdLeft > 0 ? `冷却 ${ps.cdLeft}` : '就绪'}</span>`).join('');
 
-  // 敌人状态
+  // 敌人状态（同一格式）
   const eChips = [];
-  if (e.charge) eChips.push(`<span class="bt-chip warn">蓄力 +${e.charge}</span>`);
-  if (e.defDownTurns > 0) eChips.push(`<span class="bt-chip good">防御 −${e.defDownVal} · ${e.defDownTurns} 回合</span>`);
-  if (e.willDownTurns > 0) eChips.push(`<span class="bt-chip good">意志 −${e.willDownVal} · ${e.willDownTurns} 回合</span>`);
-  if (e.daze > 0) eChips.push(`<span class="bt-chip good">心悸 · 检定 −1</span>`);
-  if (e.charmed > 0) eChips.push(`<span class="bt-chip good">被魅惑 · 跳过下回合</span>`);
+  if (e.charge) eChips.push(stChip('⚡', '蓄力', `攻击 +${e.charge}`, '下次攻击', 'warn'));
+  for (const s of e.statuses || []) {
+    const eff = [s.stats.def ? `防御 −${s.stats.def}` : '', s.stats.will ? `意志 −${s.stats.will}` : ''].filter(Boolean).join(' / ');
+    eChips.push(stChip(s.icon, s.name, eff, `${s.turns}回合`, 'good'));
+  }
+  if (e.daze > 0) eChips.push(stChip('🌂', '心悸', '检定 −1', '下次行动', 'good'));
+  if (e.charmed > 0) eChips.push(stChip('💗', '被魅惑', '跳过行动', '下次行动', 'good'));
   if (!eChips.length) eChips.push(`<span class="bt-chip">状态正常</span>`);
 
   const ePct = clamp(Math.round(e.hp / e.maxHp * 100), 0, 100);
@@ -416,7 +461,7 @@ function viewBattle() {
           <div class="bt-hp-num"><b>${p.hp}</b><small>/${p.maxHp}</small></div>
         </div>
         <div class="bt-stats">
-          <span class="bt-stat"><i>闪避</i><b>DC ${dodge}</b></span>
+          <span class="bt-stat" data-tip="闪避 DC ${dodge}&#10;= 6 + 敏捷 ${p.attrs.dex}；敌人的命中检定合计 ≥ 此值才能打中你"><i>闪避</i><b>DC ${dodge}</b></span>
           <span class="bt-stat"><i>感知</i><b>${p.attrs.wis}</b></span>
           <span class="bt-stat"><i>预览</i><b>${showCount} 张</b></span>
         </div>
@@ -436,7 +481,7 @@ function viewBattle() {
         ${viewTray(roll, 'main')}
         ${viewVerdict(roll)}
         <div class="bt-actions">
-          <button class="btn primary bt-act" data-act="roll-attack" ${playerTurn && !isHeal && atkCount > 0 && !selCharm ? '' : 'disabled'}><span>掷骰攻击</span><small>命中 → 伤害</small></button>
+          <button class="btn primary bt-act" data-act="roll-attack" ${playerTurn && !isHeal && atkCount > 0 && !selCharm ? '' : 'disabled'}><span>掷骰攻击</span><small>对抗防御 DC</small></button>
           <button class="btn charm bt-act" data-act="roll-charm" ${playerTurn && !isHeal && selCharm ? '' : 'disabled'}><span>投掷魅惑</span><small>对抗意志 DC</small></button>
           <button class="btn primary bt-act" data-act="roll-heal" ${playerTurn && isHeal ? '' : 'disabled'}><span>掷骰治疗</span><small>幅度检定</small></button>
           <button class="btn endturn bt-act" data-act="end-turn" ${playerTurn ? '' : 'disabled'}><span>结束回合</span><small>进入敌人行动</small></button>
@@ -457,8 +502,8 @@ function viewBattle() {
           <div class="bt-hp-num"><b>${e.hp}</b><small>/${e.maxHp}</small></div>
         </div>
         <div class="bt-stats">
-          <span class="bt-stat"><i>防御</i><b>DC ${dc}</b></span>
-          <span class="bt-stat"><i>意志</i><b>DC ${willDc}</b></span>
+          <span class="bt-stat tip" data-tip="${dcTip('防御 DC', e.dc, 'def', dc)}"><i>防御</i><b>DC ${dc}</b>${dc < e.dc ? `<span class="dc-delta">▼${e.dc - dc}</span>` : ''}</span>
+          <span class="bt-stat tip" data-tip="${dcTip('意志 DC', e.will, 'will', willDc)}"><i>意志</i><b>DC ${willDc}</b>${willDc < e.will ? `<span class="dc-delta">▼${e.will - willDc}</span>` : ''}</span>
           <span class="bt-stat"><i>${e.attr.name}</i><b>+${e.attr.value}</b></span>
         </div>
         <div class="bt-status">${eChips.join('')}</div>
@@ -577,7 +622,7 @@ function viewCamp() {
       ? `<div class="outcome"><p>${c.text}</p><button class="btn primary" data-act="leave">继续前进</button></div>`
       : `<div class="camp-options">
           <div class="camp-opt" data-act="camp-rest"><div class="ci">💤</div><h3>休整</h3><p>回复 6+1d4 生命（幅度检定，大成功额外 +2）</p></div>
-          <div class="camp-opt" data-act="camp-sharpen"><div class="ci">🐾</div><h3>磨爪</h3><p>下一场战斗的首回合攻击检定 +3</p></div>
+          <div class="camp-opt" data-act="camp-sharpen"><div class="ci">🐾</div><h3>磨爪</h3><p>下一场战斗的首回合命中检定 +3</p></div>
         </div>`}
   </div>`;
 }
@@ -647,7 +692,7 @@ const RULES_HTML = `
     <li><b>幅度检定</b>（无 DC）：伤害、治疗、营地休整。骰子决定效果大小，不会失败，且不加属性与修正卡。</li>
     <li><b>大成功（满点）</b>：任意骰子掷出满点 → 每颗满点骰让命中检定合计 <b>+1</b>（首颗 +1、每多一颗满点骰再 +1，2 颗同满点 = +2，可把差 1~2 点的掷骰救成命中）；命中且满点即<b>暴击</b>：本次伤害 <b>×1.5</b>（向上取整）。治疗额外 +2、事件追加奖励。</li>
     <li><b>属性加值</b>：每次检定只加一次，取所选卡牌中你属性最高的那一项（事件检定由事件指定属性）。</li>
-    <li><b>💗 魅力通道（投掷魅惑）</b>：选牌中包含魅力卡时，攻击按钮会变为 <b>💗 投掷魅惑</b>（含魅力卡只能走这个通道，不能打防御 DC）。检定对抗敌人 <b>意志 DC</b>，属性加值固定用<b>魅力</b>，所选全部骰子参与命中（与普通骰完全一样，<b>没有优势骰</b>）；伤害阶段<b>魅力骰只取最高一颗</b>，其他属性骰照常相加，固定加值照算；暴击同样 ×1.5。命中后触发控制效果：<b>动摇</b>（防御与意志 DC −2，2 回合）、<b>心悸</b>（下回合检定 −1）或<b>无法行动</b>（跳过下回合）。魅力卡只出现在技能卡与消耗品中。</li>
+    <li><b>💗 魅力通道（投掷魅惑）</b>：选牌中包含魅力卡时，攻击按钮会变为 <b>💗 投掷魅惑</b>（含魅力卡只能走这个通道，不能打防御 DC）。检定对抗敌人 <b>意志 DC</b>，属性加值固定用<b>魅力</b>，所选全部骰子参与命中（与普通骰完全一样，<b>没有优势骰</b>）；伤害阶段<b>魅力骰只取最高一颗</b>，其他属性骰照常相加，固定加值照算；暴击同样 ×1.5。命中后触发控制效果：<b>动摇</b>（防御与意志 DC −2，2 回合）、<b>心悸</b>（下一次行动检定 −1）或<b>无法行动</b>（跳过下一次行动）。魅力卡只出现在技能卡与消耗品中。</li>
   </ul>
   <h3>🎬 掷骰演出（敌我通用）</h3>
   <ul>
@@ -662,7 +707,7 @@ const RULES_HTML = `
     例：掷出 1d4=3、1d2=1（无满点）→ 合计 8 ≥ 8 命中（普通命中）；第 2 步伤害检定重掷这组骰子，得 2 ＋ 1 → 伤害 3。
     例：掷出 1d4=2、1d2=2 → 满点 1 颗（+1）→ 合计 9 ≥ 8，<b>暴击</b>；伤害检定重掷得 2 ＋ 2 = 4 → 4 × 1.5 = <b>6</b> 点伤害（若掷出 5 → 7.5 → 向上取整 8）。
     满点加值与暴击只看<b>命中检定</b>；伤害检定只负责决定基础伤害。
-    若把「小刀」换成魅力卡「安眠曲 2d3」，则自动改走 <b>魅惑通道</b>：对抗史莱姆娘意志 DC 6（比防御 DC 8 好打），骰子与普通攻击一样只掷一次；命中后伤害里魅力骰只取最高一颗（2d3 取高，不再两颗相加），但能让它下回合无法行动。</p>
+    若把「小刀」换成魅力卡「安眠曲 2d3」，则自动改走 <b>魅惑通道</b>：对抗史莱姆娘意志 DC 6（比防御 DC 8 好打），骰子与普通攻击一样只掷一次；命中后伤害里魅力骰只取最高一颗（2d3 取高，不再两颗相加），但能让它下一次行动无法行动（跳过其紧接着的敌方回合）。</p>
   <h3>🃏 三类卡牌</h3>
   <ul>
     <li><b>装备</b>（蓝）：永久存在，无限次提供骰子；同时最多装备 <b>${EQUIP_SLOTS} 件</b>，只有已装备的装备会进入手牌。可在顶栏「卡组」页调整，检定与战斗中不可更改。</li>
@@ -671,7 +716,7 @@ const RULES_HTML = `
   </ul>
   <h3>⚔️ 战斗</h3>
   <ul>
-    <li>每回合最多打出 <b>3 张攻击/技能卡 ＋ 1 张修正卡</b>（合成一次攻击检定），以及 <b>1 张治疗卡</b>（与攻击互斥）。</li>
+    <li>每回合最多打出 <b>3 张攻击/技能卡 ＋ 1 张修正卡</b>（合成一次命中检定），以及 <b>1 张治疗卡</b>（与攻击互斥）。</li>
     <li>敌人每回合从行为牌堆翻一张执行；可预览张数 = <code>1 + ⌊感知/2⌋</code>。</li>
     <li>你的闪避 DC = <code>6 + 敏捷</code>（猫娘为 9）；敌人攻击合计 ≥ 闪避 DC 才命中，命中后再掷伤害幅度检定。</li>
     <li>治疗、营地休整与事件检定同样使用掷骰演出弹窗，点确认后生效。</li>

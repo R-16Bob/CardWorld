@@ -35,11 +35,11 @@ const TUT_CARD_EXAMPLES = [
 
 const TUT_QUIZ = [
   {
-    q: 'Q1. 一次攻击检定中，最多能同时打出几张牌？',
+    q: 'Q1. 一次命中检定中，最多能同时打出几张牌？',
     opts: [['A', '3 张攻击/技能卡 + 1 张修正卡'], ['B', '任意 5 张卡随便混搭'], ['C', '只能 1 张攻击卡 + 1 张治疗卡']],
     right: 'A',
-    why: '正确。攻击/技能卡上限 3 张，修正卡上限 1 张；治疗卡单独使用且与攻击检定互斥，所以不能在同一次检定里既攻击又喝药水。',
-    wrongWhy: '实际规则是：最多 3 张攻击/技能卡 + 1 张修正卡，合成一次攻击检定；治疗卡最多 1 张且单独检定，与攻击互斥。',
+    why: '正确。攻击/技能卡上限 3 张，修正卡上限 1 张；治疗卡单独使用且与命中检定互斥，所以不能在同一次检定里既攻击又喝药水。',
+    wrongWhy: '实际规则是：最多 3 张攻击/技能卡 + 1 张修正卡，合成一次命中检定；治疗卡最多 1 张且单独检定，与攻击互斥。',
   },
   {
     q: 'Q2. 猫娘敏捷 3，闪避 DC = 6 + 敏捷 = 9。敌人攻击合计掷出 9，会命中吗？',
@@ -61,7 +61,7 @@ const TUT_SCENARIOS = [
   {
     k: 'camp', icon: '⛺', title: '去营地（⛺）',
     verdict: `当前 HP 22/${RACES.catgirl.hp}，这是最稳妥的选择。`,
-    body: `「休整」是幅度检定 6+1d4，必定回复 7~10 点（期望 8.5，满点额外 +2），能把 22/${RACES.catgirl.hp} 抬到 29~32/${RACES.catgirl.hp}，大幅缓解血线压力；「磨爪」则让下一场战斗首回合攻击检定 +3，适合血量尚安全时搏收益。残血时优先休整。`,
+    body: `「休整」是幅度检定 6+1d4，必定回复 7~10 点（期望 8.5，满点额外 +2），能把 22/${RACES.catgirl.hp} 抬到 29~32/${RACES.catgirl.hp}，大幅缓解血线压力；「磨爪」则让下一场战斗首回合命中检定 +3，适合血量尚安全时搏收益。残血时优先休整。`,
   },
   {
     k: 'shop', icon: '🪙', title: '去商店（🪙）',
@@ -153,7 +153,7 @@ function toggleTutCard(list, uid, deck, allowHeal = false) {
 function buildTutCheck(list, deck) {
   const cards = list.map(u => deck.find(c => c.uid === u)).filter(Boolean);
   const roll = buildCheck({ cards, attrKey: 'dex', attrBonus: 3, dc: 8 });
-  roll.title = '⚔️ 攻击检定 vs 史莱姆娘 防御 DC 8';
+  roll.title = '⚔️ 命中检定 vs 史莱姆娘 防御 DC 8';
   return roll;
 }
 
@@ -197,11 +197,16 @@ async function tutDoRoll() {
 
   // ——— ② 伤害幅度检定 ———
   await sleep(180);
+  // 满点继承：与正式战斗一致，命中阶段满点的骰子在伤害阶段固定取最高值
+  const carry = hitRes.rolls.map(r => (r.val === r.sides ? r.sides : null));
+  const carried = carry.filter(v => v != null).length;
   const dmgRoll = buildDamageCheck(cards);
   const dmgRes = await showDice(dmgRoll, {
     mode: 'damage', steps: TUT_ATK_STEPS, stepIndex: 1, crit: hitRes.crit,
+    carryResults: carry,
     title: '💥 第二阶段 · 伤害幅度检定',
-    subtitle: hitRes.crit ? '命中触发满点大成功 · 暴击生效：本次伤害 ×1.5（向上取整）' : '无 DC 幅度检定：骰子合计 + 固定加值 = 本次伤害',
+    subtitle: (hitRes.crit ? '命中触发满点大成功 · 暴击生效：本次伤害 ×1.5（向上取整）' : '无 DC 幅度检定：骰子合计 + 固定加值 = 本次伤害')
+      + (carried ? ' ｜ ✨ 命中阶段的满点骰固定以最高值计入伤害' : ''),
     stamps: { success: '⚔️ 造成伤害', crit: '💥 暴击！伤害 ×1.5' },
     detail: res => `本次攻击造成 ${res.final} 点伤害`,
     continueLabel: '造成伤害',
@@ -383,7 +388,7 @@ function viewTutStep2() {
   const target = names.includes('豹爪靴') && names.includes('小刀') && names.includes('幸运符');
   if (target) T.comboDone = true;
   return `<h3>🎯 动手组合一次对抗检定</h3>
-    <p class="tut-lead">场景：第 1 层遭遇 <b>史莱姆娘</b>（HP ${ENEMIES.slime.hp}，防御 DC 8）。你是猫娘，<b>敏捷 3</b>。请点选手牌，凑出一次攻击检定。</p>
+    <p class="tut-lead">场景：第 1 层遭遇 <b>史莱姆娘</b>（HP ${ENEMIES.slime.hp}，防御 DC 8）。你是猫娘，<b>敏捷 3</b>。请点选手牌，凑出一次命中检定。</p>
     <div class="tut-task ${target ? 'ok' : ''}"><span class="tick">${target ? '✅' : '👉'}</span>
       ${target ? '完美！你选出了「豹爪靴 + 小刀 + 幸运符」，下面就是这次检定的完整算式。' : '练习：选出 <b>豹爪靴 1d4</b> ＋ <b>小刀 1d2</b> ＋ <b>幸运符 +1</b>（最多 3 张攻击/技能 + 1 张修正）。'}</div>
     <div class="tut-inline-cards">${cards}</div>
@@ -469,7 +474,7 @@ function viewTutStep4() {
   const roll = isAtk
     ? buildCheck({ cards, attrKey: 'dex', attrBonus: 3, dc: 8 })
     : buildCheck({ cards });
-  if (isAtk) { roll.title = '⚔️ 攻击检定 vs DC 8（对抗检定）'; roll.kind = 'attack'; }
+  if (isAtk) { roll.title = '⚔️ 命中检定 vs DC 8（对抗检定）'; roll.kind = 'attack'; }
   else { roll.title = '💚 治疗 · 体质属性 · 幅度检定（无 DC）'; roll.kind = 'heal'; }
   return `<h3>⚖️ 两类检定：对抗 vs 幅度</h3>
     <p class="tut-lead">游戏里所有随机判定只分两类。切换标签对比它们的公式，注意属性加值与修正卡什么时候生效。</p>
@@ -486,7 +491,7 @@ function viewTutStep4() {
       : `<div class="tut-card"><h4>幅度检定：骰子决定效果大小，不会失败</h4>
       <p>例子：<b>药水 1+1d2</b>，回复 <span class="tut-code">1 + 1d2</span> = 2~3 点，期望 <b>2.5</b>；掷出 1d2 满点（2）时大成功，额外 +2 → 回复 <b>5</b> 点。</p>
       <p><b>不加属性加值、不对抗 DC、不吃修正卡</b>，也永远不存在"治疗失败"。治疗卡在属性归类上属于<b>体质</b>，但幅度检定仍不加体质加值。营地休整 <span class="tut-code">6+1d4</span> 同理（7~10，期望 8.5）。</p>
-      <div class="tut-callout good">所以问题「幸运符 +1 会让药水多回 1 点血吗？」答案是<b>不会</b>：治疗卡与攻击检定互斥，且修正卡不参与幅度检定。</div></div>`}
+      <div class="tut-callout good">所以问题「幸运符 +1 会让药水多回 1 点血吗？」答案是<b>不会</b>：治疗卡与命中检定互斥，且修正卡不参与幅度检定。</div></div>`}
     <table class="tut-table"><tr><th>检定类型</th><th>公式</th><th>成功条件</th><th>常见场景</th></tr>
       <tr><td>对抗检定</td><td>骰子和 + 卡牌固定加值 + 修正卡 + 属性加值（一次）</td><td>合计 ≥ DC</td><td>攻击、事件、抵抗魅惑、敌人攻击你</td></tr>
       <tr><td>幅度检定</td><td>骰子和 + 公式固定加值</td><td>必定生效</td><td>伤害、治疗、营地休整</td></tr></table>`;
@@ -509,7 +514,7 @@ function viewTutStep5() {
     <div class="tut-task ${correct === 3 ? 'ok' : ''}"><span class="tick">${correct === 3 ? '✅' : '👉'}</span>
       答对 ${correct}/3 题。全部答对后即可进入地图与资源决策，或直接点右侧「下一节」。</div>
     ${qs}
-    <div class="tut-callout"><b>补充：敌人行为牌堆</b> 每回合翻一张执行；感知决定预览张数（<span class="tut-code">1 + ⌊感知/2⌋</span>）。「蓄力」会让下一次攻击的检定与伤害都 +N；「黏液包裹」让你下回合攻击检定 −2；「魅惑」触发一次 vs 意志检定，失败下回合无法攻击。</div>`;
+    <div class="tut-callout"><b>补充：敌人行为牌堆</b> 每回合翻一张执行；感知决定预览张数（<span class="tut-code">1 + ⌊感知/2⌋</span>）。「蓄力」会让下一次攻击的检定与伤害都 +N；「黏液包裹」让你下回合命中检定 −2；「魅惑」触发一次 vs 意志检定，失败下回合无法攻击。</div>`;
 }
 
 /** 第 7 节：地图与资源决策 */
