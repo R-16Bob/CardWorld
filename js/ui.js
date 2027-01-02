@@ -54,17 +54,24 @@ function viewHand({ ctx, sel = [], action = 'card', showBasic = false }) {
   return html;
 }
 
-/** 合计骰子公式 + 期望 + 命中率 */
-function viewFormula(roll) {
+/** 已选卡槽（检定区顶部）：点击取消选中，也可拖回手牌 */
+/** 合计骰子公式 + 期望 + 命中率；removable=true 时，点骰子/修正卡芯片取消对应卡牌 */
+function viewFormula(roll, removable = false) {
   if (!roll) return `<div class="hint">点选卡牌组合检定：最多 3 张攻击/技能卡 + 1 张修正卡；治疗卡单独使用。选中魅力卡会自动切换到 💗 魅惑通道（对抗意志 DC）。</div>`;
   const chips = [];
   const groups = [];
   for (const d of roll.dice) {
     const g = groups.find(x => x.label === d.label && x.sides === d.sides);
-    if (g) g.count++; else groups.push({ label: d.label, sides: d.sides, count: 1 });
+    if (g) g.count++; else groups.push({ label: d.label, sides: d.sides, count: 1, uid: d.uid || null });
   }
-  for (const g of groups) chips.push(`<span class="fchip die">🎲 ${g.count}d${g.sides}<small>${g.label}</small></span>`);
-  for (const c of (roll.cards || [])) if (c.kind === 'mod') chips.push(`<span class="fchip mod">${c.icon || '🍀'} ${c.bonus}<small>${c.name}</small></span>`);
+  for (const g of groups) {
+    const rmv = removable && g.uid ? `rmv" data-act="card" data-uid="${g.uid}" title="点击取消这张卡` : '';
+    chips.push(`<span class="fchip die ${rmv}">🎲 ${g.count}d${g.sides}<small>${g.label}</small></span>`);
+  }
+  for (const c of (roll.cards || [])) if (c.kind === 'mod') {
+    const rmv = removable ? `rmv" data-act="card" data-uid="${c.uid}" title="点击取消这张卡` : '';
+    chips.push(`<span class="fchip mod ${rmv}">${c.icon || '🍀'} ${c.bonus}<small>${c.name}</small></span>`);
+  }
   if (roll.charmMax) chips.push(`<span class="fchip charm">💗 取最高<small>魅力骰只计一颗</small></span>`);
   if (roll.attrKey) chips.push(`<span class="fchip attr">${ATTRS[roll.attrKey].icon} ${ATTRS[roll.attrKey].name} ${roll.attrBonus}<small>属性加值</small></span>`);
   for (const m of (roll.mods || [])) chips.push(`<span class="fchip mod">${m.value > 0 ? '+' : ''}${m.value}<small>${m.label}</small></span>`);
@@ -304,6 +311,15 @@ function viewBehaviorCard(c, role) {
 }
 
 /* —— 战斗画面 —— */
+/** 战斗手牌分组：'gear' = 基础动作 + 已装备装备 + 技能；'bag' = 消耗品（背包） */
+function btHandGroup(page) {
+  const order = { basic: 0, equip: 1, skill: 2, consumable: 3 };
+  const deck = G.player.deck.filter(c => c.type !== 'equip' || c.equipped)
+    .slice().sort((a, b) => (order[a.type] - order[b.type]) || a.name.localeCompare(b.name, 'zh'));
+  if (page === 'bag') return deck.filter(c => c.type === 'consumable');
+  return [basicCard()].concat(deck.filter(c => c.type !== 'consumable'));
+}
+
 function viewBattle() {
   const b = G.battle, p = G.player, e = b.enemy;
   const dodge = playerDodgeDC();
@@ -322,7 +338,7 @@ function viewBattle() {
   const showCount = previewCount();
   const intents = e.draw.slice(0, showCount);
 
-  // 玩家状态
+  // 玩家状态（紧凑）
   const pChips = [];
   if (b.player.atkBonus) pChips.push(`<span class="bt-chip good">磨爪 +${b.player.atkBonus}</span>`);
   if (b.player.atkPenalty) pChips.push(`<span class="bt-chip bad">黏液 ${b.player.atkPenalty}</span>`);
@@ -335,8 +351,8 @@ function viewBattle() {
   if (e.charge) eChips.push(`<span class="bt-chip warn">蓄力 +${e.charge}</span>`);
   if (e.defDownTurns > 0) eChips.push(`<span class="bt-chip good">防御 −${e.defDownVal} · ${e.defDownTurns} 回合</span>`);
   if (e.willDownTurns > 0) eChips.push(`<span class="bt-chip good">意志 −${e.willDownVal} · ${e.willDownTurns} 回合</span>`);
-  if (e.daze > 0) eChips.push(`<span class="bt-chip good">心悸 · 下回合检定 −1</span>`);
-  if (e.charmed > 0) eChips.push(`<span class="bt-chip good">被魅惑 · 下回合无法行动</span>`);
+  if (e.daze > 0) eChips.push(`<span class="bt-chip good">心悸 · 检定 −1</span>`);
+  if (e.charmed > 0) eChips.push(`<span class="bt-chip good">被魅惑 · 跳过下回合</span>`);
   if (!eChips.length) eChips.push(`<span class="bt-chip">状态正常</span>`);
 
   const ePct = clamp(Math.round(e.hp / e.maxHp * 100), 0, 100);
@@ -344,9 +360,34 @@ function viewBattle() {
   const revealHtml = b.reveal
     ? `<div class="bt-intents bt-reveal"><div class="bt-intents-head">本回合翻出的行为卡</div><div class="bt-intents-row">${viewBehaviorCard(b.reveal, 'reveal')}</div></div>`
     : '';
-  const intentHtml = intents.length
-    ? intents.map((c, i) => viewBehaviorCard(c, i === 0 ? 'now' : 'next')).join('')
-    : `<span class="bt-pile">牌堆已空，下回合重新洗牌</span>`;
+  // 敌方回合（有翻开的行为卡）时只展示翻开卡与牌堆数，避免面板溢出；平时展示预览行
+  const intentHtml = !b.reveal
+    ? (intents.length
+        ? intents.map((c, i) => viewBehaviorCard(c, i === 0 ? 'now' : 'next')).join('')
+        : `<span class="bt-pile row-inline">牌堆已空，下回合重新洗牌</span>`)
+    : '';
+
+  // 手牌：分组页签 + 握牌重叠
+  const page = b.handPage === 'bag' ? 'bag' : 'gear';
+  const handList = btHandGroup(page);
+  const bagCount = G.player.deck.filter(c => c.type === 'consumable').length;
+  const gearCount = btHandGroup('gear').length;
+  // 握牌重叠量按可视宽度自适应：牌再多也全部收进手牌条内，绝不撑宽上方布局。
+  // 卡宽随断点变化（2K 184 / 矮视口 140 / 标准 164），并预扣战报栏与内边距。
+  const vw = window.innerWidth || 1280, vh = window.innerHeight || 800;
+  const CARD_W = (vw >= 1900 && vh >= 1150) ? 184 : (vh <= 900 && vw > 1024 ? 140 : 164);
+  const HAND_AVAIL = Math.min(vw, 1780) - (vw >= 1100 ? 300 : 0) - 110;
+  let fanOverlap = 10;
+  if (handList.length > 1) {
+    const need = Math.ceil((handList.length * CARD_W - HAND_AVAIL) / (handList.length - 1));
+    fanOverlap = Number.isFinite(need) ? Math.max(10, Math.min(148, need)) : 10;   // 至少露 16px 侧边，更极端时交给容器横向滚动
+  }
+  const fanHtml = handList.length
+    ? handList.map((c, i) => {
+        const v = canSelect(c, ctx);
+        return `<div class="bt-fan-card" style="z-index:${i + 1};${i ? `--fan-overlap:${fanOverlap}px;` : ''}">${viewCard(c, { action: 'card', uid: c.uid, selected: b.sel.includes(c.uid), disabled: !v.ok, reason: v.reason })}</div>`;
+      }).join('')
+    : `<span class="bt-hand-empty">背包里没有消耗品了</span>`;
 
   const playerTurn = b.phase === 'player' && !G.busy;
   const phaseText = b.phase === 'player' ? '你的回合' : '敌人回合';
@@ -360,7 +401,7 @@ function viewBattle() {
       <span class="bt-encounter">遭遇战 · ${e.name}<i class="bt-tier t-${e.tier}">${TIER_LABEL[e.tier]}</i></span>
     </header>
 
-    <section class="bt-arena">
+    <section class="bt-grid">
       <article class="bt-unit bt-player">
         <div class="bt-unit-main">
           ${portraitImg(p.img || 'hero', p.icon, 'bt-portrait', p.name)}
@@ -382,7 +423,25 @@ function viewBattle() {
         <div class="bt-status">${pChips.join('')}${passives}</div>
       </article>
 
-      <div class="bt-mid" aria-hidden="true"><span class="bt-mid-line"></span><span class="bt-mid-vs">VS</span><span class="bt-mid-line"></span></div>
+      <section class="bt-check" id="bt-check">
+        <div class="bt-check-head">
+          <div>
+            <div class="bt-eyebrow">CHECK · 检定</div>
+            <div class="bt-check-title">${roll ? roll.title : '选择手牌，组合一次检定'}</div>
+          </div>
+          <div class="bt-limit">本回合 · 攻击/技能 ${atkCount}/3 · 治疗 ${b.healDone ? 1 : 0}/1${b.attackDone ? ' · 攻击已执行' : ''}</div>
+        </div>
+        <div class="flow-hint"><b>① 命中检定</b>（vs 防御/意志 DC）<span class="farrow">→</span><b>② 伤害幅度检定</b> · 选中魅力卡自动转入 💗 魅惑通道 · <b>点公式里的骰子可收回该卡</b></div>
+        ${viewFormula(roll, playerTurn && !b.rollLive)}
+        ${viewTray(roll, 'main')}
+        ${viewVerdict(roll)}
+        <div class="bt-actions">
+          <button class="btn primary bt-act" data-act="roll-attack" ${playerTurn && !isHeal && atkCount > 0 && !selCharm ? '' : 'disabled'}><span>掷骰攻击</span><small>命中 → 伤害</small></button>
+          <button class="btn charm bt-act" data-act="roll-charm" ${playerTurn && !isHeal && selCharm ? '' : 'disabled'}><span>投掷魅惑</span><small>对抗意志 DC</small></button>
+          <button class="btn primary bt-act" data-act="roll-heal" ${playerTurn && isHeal ? '' : 'disabled'}><span>掷骰治疗</span><small>幅度检定</small></button>
+          <button class="btn endturn bt-act" data-act="end-turn" ${playerTurn ? '' : 'disabled'}><span>结束回合</span><small>进入敌人行动</small></button>
+        </div>
+      </section>
 
       <article class="bt-unit bt-enemy">
         <div class="bt-unit-main">
@@ -405,39 +464,22 @@ function viewBattle() {
         <div class="bt-status">${eChips.join('')}</div>
         ${revealHtml}
         <div class="bt-intents">
-          <div class="bt-intents-head">敌人行为牌堆<i>每回合翻一张 · 感知 ${p.attrs.wis} 可预览 ${showCount} 张</i></div>
+          <div class="bt-intents-head">敌人行为牌堆<i>感知 ${p.attrs.wis} 可预览 ${showCount} 张</i></div>
           <div class="bt-intents-row">${intentHtml}</div>
           <div class="bt-pile">牌堆剩余 ${e.draw.length} 张 · 已翻出 ${e.discard.length} 张</div>
         </div>
       </article>
     </section>
 
-    <section class="bt-check">
-      <div class="bt-check-head">
-        <div>
-          <div class="bt-eyebrow">CHECK · 检定</div>
-          <div class="bt-check-title">${roll ? roll.title : '选择手牌，组合一次检定'}</div>
-        </div>
-        <div class="bt-limit">本回合 · 攻击/技能 ${atkCount}/3 · 治疗 ${b.healDone ? 1 : 0}/1${b.attackDone ? ' · 攻击已执行' : ''}</div>
-      </div>
-      <div class="flow-hint">掷骰演出分两段：<b>① 命中检定</b>（攻击 vs 防御 DC ／ 魅惑 vs 意志 DC）<span class="farrow">→</span><b>② 伤害幅度检定</b>（决定伤害）。选中魅力卡自动转入魅惑通道，每一步确认后才会继续。</div>
-      ${viewFormula(roll)}
-      ${viewTray(roll, 'main')}
-      ${viewVerdict(roll)}
-      <div class="bt-actions">
-        <button class="btn primary bt-act" data-act="roll-attack" ${playerTurn && !isHeal && atkCount > 0 && !selCharm ? '' : 'disabled'}><span>掷骰攻击</span><small>命中 → 伤害</small></button>
-        <button class="btn charm bt-act" data-act="roll-charm" ${playerTurn && !isHeal && selCharm ? '' : 'disabled'}><span>投掷魅惑</span><small>对抗意志 DC</small></button>
-        <button class="btn primary bt-act" data-act="roll-heal" ${playerTurn && isHeal ? '' : 'disabled'}><span>掷骰治疗</span><small>幅度检定</small></button>
-        <button class="btn endturn bt-act" data-act="end-turn" ${playerTurn ? '' : 'disabled'}><span>结束回合</span><small>进入敌人行动</small></button>
-      </div>
-    </section>
-
-    <section class="bt-hand">
+    <section class="bt-hand" id="bt-hand">
       <div class="bt-hand-head">
-        <div class="bt-eyebrow">HAND · 手牌</div>
-        <div class="bt-hand-note">已装备的装备（最多 ${EQUIP_SLOTS} 件）、全部技能与消耗品 · 点击选中 / 取消 · 修正卡只加检定 · 选中魅力卡转入魅惑通道</div>
+        <div class="bt-hand-tabs">
+          <button class="bt-tab ${page === 'gear' ? 'on' : ''}" data-act="bt-hand-page" data-page="gear">⚔️ 装备·技能 <i>${gearCount}</i></button>
+          <button class="bt-tab ${page === 'bag' ? 'on' : ''}" data-act="bt-hand-page" data-page="bag">🎒 背包 <i>${bagCount}</i></button>
+        </div>
+        <div class="bt-hand-note">拖牌到检定区出牌 · 点击公式里的骰子 / 修正卡收回该卡 · 点击卡牌选中 / 取消 · 修正卡只加检定 · 选中魅力卡转入魅惑通道</div>
       </div>
-      <div class="hand">${viewHand({ ctx, sel: b.sel, action: 'card', showBasic: true })}</div>
+      <div class="bt-hand-fan" data-page="${page}">${fanHtml}</div>
     </section>
   </div>`;
 }
@@ -713,7 +755,7 @@ function render() {
     return;
   }
   app.innerHTML = viewHeader()
-    + `<main class="layout"><section class="stage">${viewStage()}</section>${viewLog()}</main>`
+    + `<main class="layout${G.screen === 'battle' ? ' layout-battle' : ''}"><section class="stage">${viewStage()}</section>${viewLog()}</main>`
     + viewModal()
     + (T && T.active ? viewTutorialCoach() : '')
     + (G.toast ? `<div class="toast">${G.toast}</div>` : '');

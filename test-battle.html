@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>战斗布局测试（临时）</title>
+<link rel="stylesheet" href="css/base.css" />
+<link rel="stylesheet" href="css/game.css" />
+<link rel="stylesheet" href="css/rollshow.css" />
+<link rel="stylesheet" href="css/tutorial.css" />
+<link rel="stylesheet" href="css/codex.css" />
+<link rel="stylesheet" href="css/portraits.css" />
+<link rel="stylesheet" href="css/title.css" />
+<link rel="stylesheet" href="css/battle.css" />
+</head>
+<body>
+<div id="app"></div>
+<div id="roll-layer"></div>
+<script src="js/core.js"></script>
+<script src="js/sfx.js"></script>
+<script src="js/state.js"></script>
+<script src="js/battle.js"></script>
+<script src="js/nodes.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/rollshow.js"></script>
+<script src="js/tutorial.js"></script>
+<script src="js/codex.js"></script>
+<script src="js/mission.js"></script>
+<script src="js/main.js"></script>
+<script>
+  // 测试钩子：直接进入战斗画面（多张消耗品压测背包页）
+  newGame('catgirl');
+  ['lucky_charm','flash_powder','bounce_strike','charm_sachet','apprentice_staff',
+   'flash_powder','charm_sachet','apprentice_staff','lucky_charm','dragon_breath','caravan_ledger']
+    .forEach(id => addCardToDeck(id));
+  startBattle(Object.keys(ENEMIES)[0]);
+</script>
+</body>
+</html>
