@@ -139,6 +139,8 @@ function viewHeader() {
     <div>${attrs}</div>
     <div class="res">
       ${passives}
+      ${p.ward > 0 ? `<span class="pill ward-pill" title="护身结界：下一次受到的伤害减少 ${p.ward} 点">🛡️ 结界 -${p.ward}</span>` : ''}
+      ${p.sharpen > 0 ? `<span class="pill ward-pill" title="下一场战斗首回合攻击检定 +${p.sharpen}">⚔️ 磨刃 +${p.sharpen}</span>` : ''}
       <span class="pill">🪙 ${p.gold}</span>
       <span class="pill">🃏 ${deckSize()} 张</span>
       <span class="pill equip-pill" title="同时最多装备 ${EQUIP_SLOTS} 件；只有已装备的装备会进入检定与战斗手牌（可在卡组页调整）">🛡 装备 ${equippedCount()}/${EQUIP_SLOTS}</span>
@@ -157,35 +159,88 @@ function viewLog() {
     ${G.log.map(l => `<div class="log-item ${l.cls}">${l.text}</div>`).join('')}</div></aside>`;
 }
 
-/* —— 标题页 —— */
+/* —— 标题页：左侧双立绘竖条 + 右侧信息面板 —— */
+/** 首页选中角色的详情（切换角色时局部刷新，保留竖条过渡动画） */
+function viewHomeChar(race, key) {
+  const idx = Math.max(0, RACE_ORDER.indexOf(key));
+  const stats = [['HP', race.hp]].concat(
+    Object.entries(race.attrs || {}).filter(([, v]) => v >= 2).sort((a, b) => b[1] - a[1]).map(([k, v]) => [ATTRS[k].name, v])
+  );
+  const chips = stats.map(([k, v]) => `<span class="home-stat"><i>${k}</i><b>${v}</b></span>`).join('');
+  return `<div class="home-char-head">
+      <span class="home-char-num">${String(idx + 1).padStart(2, '0')} / ${String(RACE_ORDER.length).padStart(2, '0')}</span>
+      <div class="home-char-name">${race.name}<small>${race.title}</small></div>
+    </div>
+    <div class="home-stats">${chips}</div>
+    <p class="home-desc">${race.desc || ''}</p>`;
+}
+
 function viewTitle() {
   const raceKey = (G && RACES[G.race]) ? G.race : 'catgirl';
   const race = RACES[raceKey];
-  const picker = RACE_ORDER.map(k => {
+  const bars = RACE_ORDER.map((k, i) => {
     const r = RACES[k];
-    return `<button class="race-opt ${k === raceKey ? 'active' : ''}" data-act="pick-race" data-race="${k}">
-      ${portraitImg(r.img || 'hero', r.icon, 'portrait-race', r.name)}
-      <span class="race-opt-text"><b>${r.icon} ${r.name}</b><small>${r.blurb}</small></span>
+    const active = k === raceKey;
+    return `<button class="home-bar ${active ? 'active' : ''}" data-act="pick-race" data-race="${k}" aria-pressed="${active}" aria-label="选择角色：${r.name}">
+      ${portraitImg(r.img || 'hero', r.icon, 'portrait-home', r.name)}
+      <span class="home-bar-veil" aria-hidden="true"></span>
+      <span class="home-bar-top">
+        <span class="home-bar-idx">${String(i + 1).padStart(2, '0')}</span>
+        <span class="home-bar-tag"><span class="tag-off">选择</span><span class="tag-on">已选择</span></span>
+      </span>
+      <span class="home-bar-meta">
+        <span class="home-bar-name">${r.name}</span>
+        <span class="home-bar-title">${r.title}</span>
+        <span class="home-bar-blurb">${r.blurb}</span>
+      </span>
     </button>`;
   }).join('');
-  return `<div class="title-screen"><div class="title-card">
-    <div class="title-portrait">
-      ${portraitImg(race.img || 'hero', race.icon, 'portrait-hero', race.name)}
-      <span class="title-dice">🎲</span>
-    </div>
-    <h1>骰卡物语</h1>
-    <p class="sub">卡牌构筑 × 骰子检定 的回合制 RPG</p>
-    <p class="lore">在剑与魔法的异种族百合世界里，<br>一切道具皆卡牌，一切随机皆骰子。</p>
-    <div class="race-picker">${picker}</div>
-    <div class="race-desc">${race.desc || ''}</div>
-    <div class="hero-preview">${race.icon} ${race.name} · HP ${race.hp} · ${race.preview || ''}</div>
-    <div class="actions">
-      <button class="btn primary big" data-act="start">开始冒险</button>
-      <button class="btn" data-act="tut-open">🎓 交互式教程（带实操）</button>
-      <button class="btn" data-act="codex">🃏 卡牌图鉴</button>
-      <button class="btn" data-act="rules">📖 规则速查</button>
-    </div>
-  </div></div>`;
+  return `<div class="home" data-race="${raceKey}">
+    <div class="home-bars" role="group" aria-label="选择角色">${bars}</div>
+    <section class="home-panel">
+      <header class="home-top">
+        <span class="home-brand"><i></i>骰卡物语<small>DICE &amp; CARD</small></span>
+        <span class="home-vol">PROTOTYPE · 异种族奇幻</span>
+      </header>
+      <div class="home-main">
+        <p class="home-eyebrow">ROGUELIKE CARD BUILDER · DICE CHECK RPG</p>
+        <h1 class="home-title">骰卡物语</h1>
+        <p class="home-lore">在剑与魔法的异种族百合世界里，<br>一切道具皆卡牌，一切随机皆骰子。</p>
+        <div class="home-rule"></div>
+        <div class="home-char" id="home-char">${viewHomeChar(race, raceKey)}</div>
+        <div class="home-actions">
+          <button class="home-cta" data-act="start">开始冒险<span class="arrow">→</span></button>
+          <div class="home-links">
+            <button class="home-link" data-act="tut-open">交互式教程</button>
+            <button class="home-link" data-act="codex">图鉴</button>
+            <button class="home-link" data-act="rules">规则速查</button>
+          </div>
+        </div>
+      </div>
+      <footer class="home-foot">
+        <span>骰卡物语 · 可玩原型</span>
+        <span>点击左侧立绘切换角色</span>
+      </footer>
+    </section>
+  </div>`;
+}
+
+/** 切换首页角色：只更新 class 与右侧详情，让左侧竖条保留平滑过渡 */
+function pickRace(key) {
+  if (!RACES[key] || !G) return;
+  if (G.race === key) return;
+  if (typeof Sound !== 'undefined' && Sound.click) Sound.click();
+  G.race = key;
+  const home = document.querySelector('.home');
+  if (!home) { render(); return; }
+  home.dataset.race = key;
+  home.querySelectorAll('.home-bar').forEach(b => {
+    const on = b.dataset.race === key;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const box = document.getElementById('home-char');
+  if (box) box.innerHTML = viewHomeChar(RACES[key], key);
 }
 
 /* —— 地图 —— */
@@ -221,7 +276,7 @@ function viewMap() {
         ${available ? '' : 'disabled'} title="${tip}">${face}<span class="nt">${meta.name}</span></button>`;
     }
   }
-  const legend = ['battle', 'elite', 'shop', 'event', 'camp', 'boss'].map(t => `<span>${NODE_TYPES[t].icon} ${NODE_TYPES[t].name}</span>`).join('');
+  const legend = ['battle', 'elite', 'mission', 'shop', 'event', 'camp', 'boss'].map(t => `<span>${NODE_TYPES[t].icon} ${NODE_TYPES[t].name}</span>`).join('');
   return `<div class="map-wrap">
     <div class="map" style="width:${W}px;height:${H}px">
       <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${lines}</svg>
@@ -239,12 +294,12 @@ function viewBehaviorCard(c, role) {
   else if (c.type === 'charge') formula = `蓄力 +${c.bonus}`;
   else if (c.type === 'charm') formula = `vs 意志 DC ${c.dc}`;
   else formula = '减益';
-  const roleLabel = role === 'reveal' ? '本回合行动' : role === 'now' ? '即将行动' : '👁 预览';
-  return `<div class="bcard b-${c.type} ${role === 'now' ? 'now' : ''} ${role === 'reveal' ? 'reveal now' : ''}">
-    <div class="b-top"><span class="tag">${typeName}</span><span class="b-role">${roleLabel}</span></div>
-    <div class="b-name">${c.icon || ''} ${c.name}</div>
-    <div class="b-formula">${formula}</div>
-    <div class="b-desc">${c.desc || ''}</div>
+  const roleLabel = role === 'reveal' ? '本回合行动' : role === 'now' ? '即将行动' : '预览';
+  return `<div class="bt-bcard b-${c.type} ${role === 'now' ? 'now' : ''} ${role === 'reveal' ? 'reveal now' : ''}">
+    <div class="bt-b-top"><span class="bt-b-type">${typeName}</span><span class="bt-b-role">${roleLabel}</span></div>
+    <div class="bt-b-name">${c.icon ? `<span class="bt-b-icon">${c.icon}</span>` : ''}${c.name}</div>
+    <div class="bt-b-formula">${formula}</div>
+    <div class="bt-b-desc">${c.desc || ''}</div>
   </div>`;
 }
 
@@ -269,95 +324,173 @@ function viewBattle() {
 
   // 玩家状态
   const pChips = [];
-  if (b.player.atkBonus) pChips.push(`<span class="chip good">🐾 磨爪 +${b.player.atkBonus}</span>`);
-  if (b.player.atkPenalty) pChips.push(`<span class="chip bad">🧪 黏液 ${b.player.atkPenalty}</span>`);
-  if (b.player.noAttack) pChips.push(`<span class="chip bad">💗 被魅惑：无法攻击</span>`);
-  if (!pChips.length) pChips.push(`<span class="chip">状态正常</span>`);
-  const passives = p.passives.map(ps => `<span class="chip ${ps.cdLeft > 0 ? '' : 'good'}">${ps.icon} ${ps.name}：${ps.cdLeft > 0 ? `冷却 ${ps.cdLeft}` : '就绪'}</span>`).join('');
+  if (b.player.atkBonus) pChips.push(`<span class="bt-chip good">磨爪 +${b.player.atkBonus}</span>`);
+  if (b.player.atkPenalty) pChips.push(`<span class="bt-chip bad">黏液 ${b.player.atkPenalty}</span>`);
+  if (b.player.noAttack) pChips.push(`<span class="bt-chip bad">被魅惑 · 无法攻击</span>`);
+  if (!pChips.length) pChips.push(`<span class="bt-chip">状态正常</span>`);
+  const passives = p.passives.map(ps => `<span class="bt-chip ${ps.cdLeft > 0 ? '' : 'good'}">${ps.name} · ${ps.cdLeft > 0 ? `冷却 ${ps.cdLeft}` : '就绪'}</span>`).join('');
 
   // 敌人状态
   const eChips = [];
-  if (e.charge) eChips.push(`<span class="chip warn">⚡ 蓄力 +${e.charge}</span>`);
-  if (e.defDownTurns > 0) eChips.push(`<span class="chip good">🛡️ 防御 -${e.defDownVal}（${e.defDownTurns} 回合）</span>`);
-  if (e.willDownTurns > 0) eChips.push(`<span class="chip good">💫 意志 -${e.willDownVal}（${e.willDownTurns} 回合）</span>`);
-  if (e.daze > 0) eChips.push(`<span class="chip good">🌂 心悸：下回合检定 -1</span>`);
-  if (e.charmed > 0) eChips.push(`<span class="chip good">💗 被魅惑：下回合无法行动</span>`);
-  if (!eChips.length) eChips.push(`<span class="chip">状态正常</span>`);
+  if (e.charge) eChips.push(`<span class="bt-chip warn">蓄力 +${e.charge}</span>`);
+  if (e.defDownTurns > 0) eChips.push(`<span class="bt-chip good">防御 −${e.defDownVal} · ${e.defDownTurns} 回合</span>`);
+  if (e.willDownTurns > 0) eChips.push(`<span class="bt-chip good">意志 −${e.willDownVal} · ${e.willDownTurns} 回合</span>`);
+  if (e.daze > 0) eChips.push(`<span class="bt-chip good">心悸 · 下回合检定 −1</span>`);
+  if (e.charmed > 0) eChips.push(`<span class="bt-chip good">被魅惑 · 下回合无法行动</span>`);
+  if (!eChips.length) eChips.push(`<span class="bt-chip">状态正常</span>`);
 
   const ePct = clamp(Math.round(e.hp / e.maxHp * 100), 0, 100);
   const pPct = clamp(Math.round(p.hp / p.maxHp * 100), 0, 100);
-  const revealHtml = b.reveal ? `<div class="intents"><div class="intents-title">敌人本回合翻出的行为卡</div><div class="intent-row">${viewBehaviorCard(b.reveal, 'reveal')}</div></div>` : '';
+  const revealHtml = b.reveal
+    ? `<div class="bt-intents bt-reveal"><div class="bt-intents-head">本回合翻出的行为卡</div><div class="bt-intents-row">${viewBehaviorCard(b.reveal, 'reveal')}</div></div>`
+    : '';
   const intentHtml = intents.length
     ? intents.map((c, i) => viewBehaviorCard(c, i === 0 ? 'now' : 'next')).join('')
-    : `<span class="hint">（牌堆已空，下回合重新洗牌）</span>`;
+    : `<span class="bt-pile">牌堆已空，下回合重新洗牌</span>`;
 
   const playerTurn = b.phase === 'player' && !G.busy;
-  return `<div class="battle">
-    <div class="battle-top">
-      <div class="unit player">
-        <div class="unit-head">${portraitImg(p.img || 'hero', p.icon, 'portrait-battle', p.name)}
-          <div><div class="u-name">${p.name}</div><div class="u-sub">${p.title}</div></div></div>
-        <div class="hpbar"><i style="width:${pPct}%"></i><span>HP ${p.hp}/${p.maxHp}</span></div>
-        <div class="u-stats"><span class="stat">💨 闪避 DC <b>${dodge}</b></span><span class="stat">🐾 感知 <b>${p.attrs.wis}</b>（预览 ${showCount} 张）</span></div>
-        <div class="statuses">${pChips.join('')}${passives}</div>
+  const phaseText = b.phase === 'player' ? '你的回合' : '敌人回合';
+  return `<div class="battle" data-race="${G.race || 'catgirl'}">
+    <header class="bt-head">
+      <div class="bt-round">
+        <span class="bt-eyebrow">BATTLE · ROUND</span>
+        <span class="bt-round-num">${String(b.turn).padStart(2, '0')}</span>
+        <span class="bt-phase ${b.phase === 'player' ? 'is-player' : 'is-enemy'}">${phaseText}</span>
       </div>
-      <div class="vs">VS<small>第 ${b.turn} 回合</small><small>${b.phase === 'player' ? '你的回合' : '敌人回合'}</small></div>
-      <div class="unit enemy">
-        <div class="unit-head">${portraitImg(e.img, e.icon, 'portrait-battle enemy', e.name)}
-          <div><div class="u-name">${e.name} <span class="tier ${e.tier}">${TIER_LABEL[e.tier]}</span></div><div class="u-sub">${e.title}</div></div></div>
-        <div class="hpbar enemy"><i style="width:${ePct}%"></i><span>HP ${e.hp}/${e.maxHp}</span></div>
-        <div class="u-stats"><span class="stat">🛡️ 防御 DC <b>${dc}</b></span><span class="stat">💗 意志 DC <b>${willDc}</b></span><span class="stat">💪 ${e.attr.name} +${e.attr.value}</span></div>
-        <div class="statuses">${eChips.join('')}</div>
-        ${revealHtml}
-        <div class="intents">
-          <div class="intents-title">👁 敌人行为牌堆（每回合翻一张）· 感知 ${p.attrs.wis} → 可预览 ${showCount} 张</div>
-          <div class="intent-row">${intentHtml}</div>
-          <div class="pile">牌堆剩余 ${e.draw.length} 张 · 已翻出 ${e.discard.length} 张</div>
-        </div>
-      </div>
-    </div>
+      <span class="bt-encounter">遭遇战 · ${e.name}<i class="bt-tier t-${e.tier}">${TIER_LABEL[e.tier]}</i></span>
+    </header>
 
-    <div class="check-panel">
-      <div class="check-title">${roll ? roll.title : '🎲 检定区'}
-        <span class="limit">本回合：攻击/技能卡 ${atkCount}/3 · 治疗 ${b.healDone ? 1 : 0}/1${b.attackDone ? ' · 攻击已执行' : ''}</span></div>
-      <div class="flow-hint">🎬 掷骰演出：<b>① 命中检定</b>（⚔️ 攻击 vs 防御 DC ／ 💗 魅惑 vs 意志 DC）<span class="farrow">➜</span><b>② 伤害幅度检定</b>（决定伤害）。选中包含魅力卡的组合时自动切换到 💗 魅惑通道；每一步点按钮确认才会继续。</div>
+    <section class="bt-arena">
+      <article class="bt-unit bt-player">
+        <div class="bt-unit-main">
+          ${portraitImg(p.img || 'hero', p.icon, 'bt-portrait', p.name)}
+          <div class="bt-unit-id">
+            <div class="bt-role">PLAYER</div>
+            <div class="bt-name">${p.name}</div>
+            <div class="bt-subtitle">${p.title}</div>
+          </div>
+        </div>
+        <div class="bt-hp-row">
+          <div class="bt-hpbar"><i style="width:${pPct}%"></i></div>
+          <div class="bt-hp-num"><b>${p.hp}</b><small>/${p.maxHp}</small></div>
+        </div>
+        <div class="bt-stats">
+          <span class="bt-stat"><i>闪避</i><b>DC ${dodge}</b></span>
+          <span class="bt-stat"><i>感知</i><b>${p.attrs.wis}</b></span>
+          <span class="bt-stat"><i>预览</i><b>${showCount} 张</b></span>
+        </div>
+        <div class="bt-status">${pChips.join('')}${passives}</div>
+      </article>
+
+      <div class="bt-mid" aria-hidden="true"><span class="bt-mid-line"></span><span class="bt-mid-vs">VS</span><span class="bt-mid-line"></span></div>
+
+      <article class="bt-unit bt-enemy">
+        <div class="bt-unit-main">
+          ${portraitImg(e.img, e.icon, 'bt-portrait', e.name)}
+          <div class="bt-unit-id">
+            <div class="bt-role">ENEMY</div>
+            <div class="bt-name">${e.name}</div>
+            <div class="bt-subtitle">${e.title}</div>
+          </div>
+        </div>
+        <div class="bt-hp-row">
+          <div class="bt-hpbar enemy"><i style="width:${ePct}%"></i></div>
+          <div class="bt-hp-num"><b>${e.hp}</b><small>/${e.maxHp}</small></div>
+        </div>
+        <div class="bt-stats">
+          <span class="bt-stat"><i>防御</i><b>DC ${dc}</b></span>
+          <span class="bt-stat"><i>意志</i><b>DC ${willDc}</b></span>
+          <span class="bt-stat"><i>${e.attr.name}</i><b>+${e.attr.value}</b></span>
+        </div>
+        <div class="bt-status">${eChips.join('')}</div>
+        ${revealHtml}
+        <div class="bt-intents">
+          <div class="bt-intents-head">敌人行为牌堆<i>每回合翻一张 · 感知 ${p.attrs.wis} 可预览 ${showCount} 张</i></div>
+          <div class="bt-intents-row">${intentHtml}</div>
+          <div class="bt-pile">牌堆剩余 ${e.draw.length} 张 · 已翻出 ${e.discard.length} 张</div>
+        </div>
+      </article>
+    </section>
+
+    <section class="bt-check">
+      <div class="bt-check-head">
+        <div>
+          <div class="bt-eyebrow">CHECK · 检定</div>
+          <div class="bt-check-title">${roll ? roll.title : '选择手牌，组合一次检定'}</div>
+        </div>
+        <div class="bt-limit">本回合 · 攻击/技能 ${atkCount}/3 · 治疗 ${b.healDone ? 1 : 0}/1${b.attackDone ? ' · 攻击已执行' : ''}</div>
+      </div>
+      <div class="flow-hint">掷骰演出分两段：<b>① 命中检定</b>（攻击 vs 防御 DC ／ 魅惑 vs 意志 DC）<span class="farrow">→</span><b>② 伤害幅度检定</b>（决定伤害）。选中魅力卡自动转入魅惑通道，每一步确认后才会继续。</div>
       ${viewFormula(roll)}
       ${viewTray(roll, 'main')}
       ${viewVerdict(roll)}
-      <div class="actions" style="margin-top:10px">
-        <button class="btn primary" data-act="roll-attack" ${playerTurn && !isHeal && atkCount > 0 && !selCharm ? '' : 'disabled'}>⚔️ 掷骰攻击（命中 ➜ 伤害）</button>
-        <button class="btn charm" data-act="roll-charm" ${playerTurn && !isHeal && selCharm ? '' : 'disabled'}>💗 投掷魅惑（意志 DC）</button>
-        <button class="btn primary" data-act="roll-heal" ${playerTurn && isHeal ? '' : 'disabled'}>💚 掷骰治疗</button>
-        <button class="btn" data-act="end-turn" ${playerTurn ? '' : 'disabled'}>结束回合 ⏭</button>
+      <div class="bt-actions">
+        <button class="btn primary bt-act" data-act="roll-attack" ${playerTurn && !isHeal && atkCount > 0 && !selCharm ? '' : 'disabled'}><span>掷骰攻击</span><small>命中 → 伤害</small></button>
+        <button class="btn charm bt-act" data-act="roll-charm" ${playerTurn && !isHeal && selCharm ? '' : 'disabled'}><span>投掷魅惑</span><small>对抗意志 DC</small></button>
+        <button class="btn primary bt-act" data-act="roll-heal" ${playerTurn && isHeal ? '' : 'disabled'}><span>掷骰治疗</span><small>幅度检定</small></button>
+        <button class="btn endturn bt-act" data-act="end-turn" ${playerTurn ? '' : 'disabled'}><span>结束回合</span><small>进入敌人行动</small></button>
       </div>
-    </div>
+    </section>
 
-    <div class="hand-title">手牌（只显示已装备的装备，最多 ${EQUIP_SLOTS} 件；全部技能与消耗品都会出现；点击选中 / 取消；修正卡只加检定；选中魅力卡 → 💗 魅惑通道）</div>
-    <div class="hand">${viewHand({ ctx, sel: b.sel, action: 'card', showBasic: true })}</div>
+    <section class="bt-hand">
+      <div class="bt-hand-head">
+        <div class="bt-eyebrow">HAND · 手牌</div>
+        <div class="bt-hand-note">已装备的装备（最多 ${EQUIP_SLOTS} 件）、全部技能与消耗品 · 点击选中 / 取消 · 修正卡只加检定 · 选中魅力卡转入魅惑通道</div>
+      </div>
+      <div class="hand">${viewHand({ ctx, sel: b.sel, action: 'card', showBasic: true })}</div>
+    </section>
   </div>`;
 }
 
 /* —— 事件画面 —— */
 function viewEvent() {
   const ge = G.event, ev = EVENTS[ge.id];
+  const opts = eventOptions(ev), opt = ge.opt ? eventOption(ev, ge.opt) : null;
+  const check = (opt && opt.check) || ev.check;
   const selCards = ge.sel.map(findCard).filter(Boolean);
-  const roll = ge.roll || (selCards.length ? buildEventCheck(selCards) : null);
+  const roll = ge.phase === 'check' ? (ge.roll || (selCards.length ? buildEventCheck(selCards) : null)) : null;
   const done = ge.phase === 'done';
-  return `<div class="panel">
-    <div class="panel-head"><span class="p-icon">${ev.icon}</span><div><h2>${ev.name}</h2><div class="p-sub">${ev.check.label}</div></div></div>
-    <p class="story">${ev.text}</p>
+  let body = '';
+  if (done) {
+    body = `<div class="outcome"><p>${ge.outcome.text}</p><ul>${ge.notes.map(n => `<li>${n}</li>`).join('')}</ul>
+       <button class="btn primary" data-act="event-continue">继续前进</button></div>`;
+  } else if (ge.phase === 'check' && opt) {
+    body = `<div class="ev-selected-bar">
+      <div><span class="ev-selected-tag">已选</span><b>${opt.label}</b><span class="ev-selected-sub">${opt.tag}</span></div>
+      <button class="btn small" data-act="event-back">重选选项</button>
+    </div>
     <div class="check-panel">
-      <div class="check-title">${roll ? roll.title : `🎲 ${ATTRS[ev.check.attr].name}检定 · 目标 DC ${ev.check.dc}`}</div>
+      <div class="check-title">${roll ? roll.title : `🎲 ${ATTRS[check.attr].name}检定 · 目标 DC ${check.dc}`}</div>
       ${viewFormula(roll)}
       ${viewTray(roll, 'main')}
       ${viewVerdict(roll)}
     </div>
-    ${done
-      ? `<div class="outcome"><p>${ge.outcome.text}</p><ul>${ge.notes.map(n => `<li>${n}</li>`).join('')}</ul>
-         <button class="btn primary" data-act="event-continue">继续前进</button></div>`
-      : `<div class="hand-title">选择带入检定的卡牌（仅已装备的装备可用；最多 3 张攻击/技能卡 + 1 张修正卡；治疗卡不可用）</div>
-         <div class="hand">${viewHand({ ctx: eventCtx(), sel: ge.sel, action: 'event-card' })}</div>
-         <div class="actions" style="margin-top:12px"><button class="btn primary" data-act="event-roll">🎲 掷骰检定</button></div>`}
+    <div class="hand-title">选择带入检定的卡牌（仅已装备的装备可用；最多 3 张攻击/技能卡 + 1 张修正卡；治疗卡不可用）</div>
+    <div class="hand">${viewHand({ ctx: eventCtx(), sel: ge.sel, action: 'event-card' })}</div>
+    <div class="actions" style="margin-top:12px"><button class="btn primary" data-act="event-roll">🎲 掷骰检定</button></div>`;
+  } else {
+    body = `<div class="ev-options">${opts.map((o, i) => {
+      const cost = eventCost(o), lack = cost > G.player.gold, oCheck = o.check;
+      return `<button class="ev-option ${oCheck ? 'risk' : 'safe'}" data-act="event-opt" data-opt="${o.id}" ${lack ? 'disabled' : ''}>
+        <div class="ev-opt-head">
+          <span class="ev-opt-idx">${'AB'[i] || i + 1}</span>
+          <b>${o.label}</b>
+          <span class="ev-opt-tag ${oCheck ? 'check' : 'safe'}">${o.tag}</span>
+        </div>
+        <p class="ev-opt-desc">${o.desc}</p>
+        <div class="ev-opt-foot">${lack
+          ? `⚠️ 金币不足（需要 ${cost}，当前 ${G.player.gold}）`
+          : oCheck
+            ? `🎲 ${ATTRS[oCheck.attr].icon} ${ATTRS[oCheck.attr].name} +${G.player.attrs[oCheck.attr]} · 目标 DC ${oCheck.dc} · 可带牌提升命中`
+            : '✅ 无需检定 · 结果确定'}</div>
+      </button>`;
+    }).join('')}</div>
+    ${ev.decision ? `<div class="ev-principle">⚖️ <b>决策权衡</b>：${ev.decision}</div>` : ''}`;
+  }
+  return `<div class="panel">
+    <div class="panel-head"><span class="p-icon">${ev.icon}</span><div><h2>${ev.name}</h2><div class="p-sub">${ev.special ? '特殊事件 · 双选项抉择' : check.label}</div></div></div>
+    <p class="story">${ev.text}</p>
+    ${body}
   </div>`;
 }
 
@@ -451,6 +584,8 @@ function viewStage() {
   switch (G.screen) {
     case 'map': return viewMap();
     case 'battle': return viewBattle();
+    case 'mission-prep': return viewMissionPrep();
+    case 'mission-result': return viewMissionResult();
     case 'event': return viewEvent();
     case 'shop': return viewShop();
     case 'camp': return viewCamp();
@@ -511,7 +646,7 @@ function viewModal() {
     return `<div class="modal-mask"><div class="modal rules"><h3>📖 规则速查</h3>${RULES_HTML}
       <div class="actions" style="margin-top:14px">
         <button class="btn primary" data-act="tut-open">🎓 打开交互式教程</button>
-        <button class="btn" data-act="codex">🃏 卡牌图鉴</button>
+        <button class="btn" data-act="codex">🃏 图鉴</button>
         <button class="btn" data-act="close-modal">明白了</button>
       </div></div></div>`;
   }
@@ -571,6 +706,10 @@ function render() {
   }
   if (!G || G.screen === 'title') {
     app.innerHTML = viewTitle() + (G && G.modal ? viewModal() : '');
+    return;
+  }
+  if (G.screen === 'mission') {          // 特殊任务：全屏像素弹幕小游戏
+    app.innerHTML = viewMission();
     return;
   }
   app.innerHTML = viewHeader()

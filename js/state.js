@@ -104,9 +104,15 @@ function healPlayer(n) {
   p.hp = Math.min(p.maxHp, p.hp + n);
   log(`💚 恢复 ${p.hp - before} 点生命（掷出 ${n}）。`, 'good');
 }
-/** 玩家受到伤害；致命时尝试触发「九命」 */
+/** 玩家受到伤害；先消耗护盾，致命时尝试触发「九命」 */
 function damagePlayer(n, source) {
   const p = G.player;
+  if (p.ward > 0) {
+    const absorbed = Math.min(n, p.ward);
+    n -= absorbed; p.ward -= absorbed;
+    log(`🛡️ 护身结界吸收了 ${absorbed} 点伤害（剩余 ${p.ward}）。`, 'good');
+    if (n <= 0) return;
+  }
   p.hp -= n;
   log(`💥 ${source} 造成 ${n} 点伤害。`, 'bad');
   if (p.hp <= 0) {
@@ -126,7 +132,7 @@ function createState() {
   return {
     screen: 'title', race: 'catgirl',
     player: null, map: null, pos: { layer: 0, idx: 0 },
-    battle: null, event: null, shop: null, camp: null, reward: null, ending: null,
+    battle: null, event: null, shop: null, camp: null, reward: null, ending: null, mission: null,
     modal: null, toast: null, log: [], busy: false,
     stats: { turns: 0, kills: 0, checks: 0, rolls: 0, crits: 0, nodes: 0 },
   };
@@ -147,6 +153,7 @@ function newGame(raceKey = 'catgirl') {
     deck: [],
     passives: (race.passives || []).map(id => Object.assign({ id, cdLeft: 0 }, PASSIVES[id])),
     sharpen: 0,                       // 营地「磨爪」：下一场战斗首回合攻击 +3
+    ward: 0,                          // 事件「灰烬炼金锅」：护身结界，下次受到的伤害减少该值
   };
   race.deck.forEach(id => addCardToDeck(id));
   G.map = genMap();
@@ -163,10 +170,10 @@ function genMap() {
   // 每层允许出现的节点类型与权重
   const allowed = {
     1: [['battle', 5], ['event', 3]],
-    2: [['battle', 4], ['event', 3], ['shop', 2]],
-    3: [['battle', 4], ['elite', 2], ['event', 2], ['camp', 2]],
-    4: [['battle', 3], ['elite', 3], ['shop', 2], ['event', 2], ['camp', 1]],
-    5: [['battle', 3], ['elite', 3], ['camp', 2], ['shop', 1], ['event', 2]],
+    2: [['battle', 4], ['event', 3], ['shop', 2], ['mission', 1]],
+    3: [['battle', 4], ['elite', 2], ['event', 2], ['camp', 2], ['mission', 1]],
+    4: [['battle', 3], ['elite', 3], ['shop', 2], ['event', 2], ['camp', 1], ['mission', 1]],
+    5: [['battle', 3], ['elite', 3], ['camp', 2], ['shop', 1], ['event', 2], ['mission', 1]],
     6: [['camp', 4], ['shop', 3], ['battle', 2]],
   };
   for (let L = 1; L < MAP_LAYERS; L++) {
@@ -188,6 +195,18 @@ function genMap() {
   ensure('shop', [2, 3, 4, 5, 6], 1);
   ensure('camp', [3, 5, 6], 2);
   ensure('event', [1, 2, 3, 4, 5], 1);
+  ensure('mission', [2, 3, 4, 5], 1);   // 特殊任务：每局至少 1 个
+  // 兜底：若第 2~5 层没有战斗节点可转换，则牺牲一个非唯一的普通节点改为特殊任务
+  if (!layers.flat().some(n => n.type === 'mission')) {
+    const flat = layers.flat();
+    const count = t => flat.filter(n => n.type === t).length;
+    const inRange = flat.filter(n => n.layer >= 2 && n.layer <= 5);
+    let pool = inRange.filter(n => n.type === 'battle');
+    if (!pool.length) pool = inRange.filter(n => n.type === 'camp' && count('camp') > 1);
+    if (!pool.length) pool = inRange.filter(n => n.type !== 'event' || count('event') > 1);
+    if (!pool.length) pool = inRange.filter(n => n.type !== 'event');
+    if (pool.length) pool[Math.floor(Math.random() * pool.length)].type = 'mission';
+  }
 
   // 分配敌人与事件内容（「倒塌石门」必定出现）
   const eventNodes = layers.flat().filter(n => n.type === 'event');
@@ -237,4 +256,5 @@ function enterNode(layer, idx) {
   else if (node.type === 'event') startEvent(node.event);
   else if (node.type === 'shop') startShop();
   else if (node.type === 'camp') startCamp();
+  else if (node.type === 'mission') startMissionPrep();
 }

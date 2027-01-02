@@ -33,3 +33,85 @@
 .codex-hitnote{font-size:11.5px;color:#a86800;background:#fff8ec;border:1.5px solid #ffe1ad;border-radius:9px;padding:6px 9px;margin-top:6px;line-height:1.5}
 .codex-tip{background:#fff;border:1.5px dashed var(--pink);border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.6}
 .codex-desc{font-size:12px;color:var(--ink-soft);margin-top:7px}
+
+/* ---------- 图鉴主页签：卡牌图鉴 / 事件图鉴 ---------- */
+.codex-modes{display:flex;gap:8px;padding:10px 0 0}
+.codex-mode{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;border:1.5px solid var(--line);
+  background:#fff;color:var(--ink);border-radius:12px;padding:9px 14px;font-size:14px;font-weight:800;cursor:pointer;
+  transition:border-color .15s,background .15s,box-shadow .15s}
+.codex-mode small{font-size:11.5px;font-weight:700;color:var(--ink-soft)}
+.codex-mode:hover{border-color:var(--pink)}
+.codex-mode.active{border-color:transparent;color:#fff;background:linear-gradient(135deg,var(--pink),var(--violet));
+  box-shadow:0 6px 16px rgba(255,126,182,.28)}
+.codex-mode.active small{color:rgba(255,255,255,.85)}
+
+/* ---------- 事件图鉴列表 ---------- */
+.codex-events-body{grid-template-columns:minmax(0,1fr) 360px}
+.codex-events{display:flex;flex-direction:column;gap:10px;overflow:auto;padding:4px 4px 10px}
+.codex-events-tip{font-size:12.5px;color:var(--ink-soft);background:#faf7ff;border:1.5px dashed var(--line);
+  border-radius:10px;padding:8px 11px;line-height:1.7;font-weight:600}
+.codex-event-btn{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;
+  border:2px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;color:var(--ink);
+  transition:transform .15s,border-color .15s,box-shadow .15s}
+.codex-event-btn:hover{transform:translateY(-2px);border-color:var(--pink);box-shadow:0 6px 14px rgba(255,126,182,.16)}
+.codex-event-btn.active{border-color:var(--pink);box-shadow:0 0 0 3px #ffe3f1,0 6px 14px rgba(255,126,182,.2);background:#fffafc}
+.ce-icon{font-size:32px;flex:none;line-height:1}
+.ce-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.ce-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ce-top b{font-size:15px}
+.ce-tag{font-style:normal;font-size:10.5px;font-weight:800;padding:1px 8px;border-radius:999px;
+  background:#f5f1ff;color:var(--violet);border:1px solid #e4dafb}
+.codex-event-btn.active .ce-tag{background:#fff0f7;color:#c2477f;border-color:#ffd3e6}
+.ce-check{font-size:12px;font-weight:800;color:var(--violet)}
+.ce-text{font-size:11.5px;color:var(--ink-soft);line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden}
+.ce-arrow{margin-left:auto;color:var(--ink-soft);font-weight:800;flex:none}
+.codex-event-btn.active .ce-arrow{color:var(--pink)}
+.codex-events-count{font-size:11.5px;color:var(--ink-soft);font-weight:700;text-align:right;padding:2px 4px}
+
+/* ---------- 事件详情 ---------- */
+.ev-detail{padding:14px}
+.ev-hero{justify-content:flex-start;align-items:center;gap:12px;background:#fff;border:1.5px solid var(--line);
+  border-radius:12px;padding:10px 12px}
+.ev-hero-icon{font-size:40px;line-height:1}
+.ev-hero-name{font-size:18px;font-weight:800}
+.ev-hero-sub{font-size:12px;color:var(--ink-soft);font-weight:700;margin-top:2px}
+.ev-story{font-size:12.5px;line-height:1.75;color:var(--ink-soft);background:#fff;border-radius:10px;
+  border:1px dashed var(--line);padding:8px 10px;margin:8px 0 2px}
+.ev-branch{border-radius:11px;padding:9px 11px;margin-bottom:8px;border:1.5px solid var(--line);background:#fff}
+.ev-branch.success{border-left:4px solid var(--mint)}
+.ev-branch.crit{border-left:4px solid #f2a900;background:#fffdf5}
+.ev-branch.fail{border-left:4px solid var(--red);background:#fffafb}
+.ev-branch-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:3px}
+.ev-branch-label{font-size:12.5px;font-weight:900}
+.ev-branch.success .ev-branch-label{color:#12856a}
+.ev-branch.crit .ev-branch-label{color:#a86a00}
+.ev-branch.fail .ev-branch-label{color:#c2324d}
+.ev-branch-note{font-size:10.5px;color:var(--ink-soft);font-weight:600}
+.ev-branch-text{font-size:12px;line-height:1.65;color:var(--ink)}
+.ev-rewards{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.codex-reward{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;border:1.5px solid var(--line);
+  background:#faf7ff;color:var(--ink);font-family:inherit;line-height:1.5}
+.codex-reward.good{background:#ecfbf6;border-color:#b8ebdb;color:#12856a}
+.codex-reward.bad{background:#fff2f5;border-color:#ffc9d4;color:#c2324d}
+.codex-reward.link{cursor:pointer;background:#fff;border-color:#ffd3e6;color:#b23f72}
+.codex-reward.link:hover{border-color:var(--pink);box-shadow:0 3px 10px rgba(255,126,182,.22)}
+.ev-ref-note{font-size:11.5px;color:var(--ink-soft);line-height:1.6;margin-bottom:6px}
+.ev-ref-row{background:#fff;border:1.5px solid var(--line);border-radius:10px;padding:7px 10px;margin-bottom:6px}
+.ev-ref-head{font-size:12px;font-weight:800}
+.ev-ref-head small{font-weight:700;color:var(--ink-soft);margin-left:4px}
+.ev-ref-combo{font-size:11.5px;color:var(--ink-soft);margin-top:2px;line-height:1.5}
+.ev-ref-odds{font-size:11.5px;color:var(--ink-soft);margin-top:3px;display:flex;gap:10px;flex-wrap:wrap}
+.ev-ref-odds b{color:var(--violet);font-size:13px}
+.ev-ref-warn{font-size:11px;line-height:1.6;color:#8a6a2a;background:#fff8ec;border:1px solid #ffe1ad;
+  border-radius:9px;padding:6px 9px;margin:2px 0 4px}
+.ev-decision{font-size:12px;line-height:1.7;color:var(--ink-soft);background:#faf7ff;border:1.5px dashed var(--line);
+  border-radius:10px;padding:8px 10px;margin:8px 0}
+.ev-decision b{color:var(--violet)}
+.ev-opt-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 4px;padding-top:8px;border-top:1px dashed var(--line)}
+.ev-opt-heading .ev-opt-tag{margin-left:auto;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px}
+.ev-opt-tag.safe{background:#ecfbf6;color:#12856a;border:1px solid #b8ebdb}
+.ev-opt-tag.check{background:#f5f1ff;color:var(--violet);border:1px solid #e4dafb}
+.ev-cost{font-size:11.5px;font-weight:800;color:#a86a00;background:#fff8ec;border:1px solid #ffe1ad;
+  border-radius:8px;padding:4px 9px;margin:4px 0}
+@media (max-width:900px){.codex-events-body{grid-template-columns:1fr}}

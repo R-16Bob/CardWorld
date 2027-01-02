@@ -1,7 +1,7 @@
 /* ============ 10. 主流程与事件绑定 ============ */
 const ACTIONS = {
   'start': () => newGame(G && G.race ? G.race : 'catgirl'),
-  'pick-race': el => { Sound.click(); if (G) { G.race = RACES[el.dataset.race] ? el.dataset.race : 'catgirl'; render(); } },
+  'pick-race': el => pickRace(RACES[el.dataset.race] ? el.dataset.race : 'catgirl'),
   'rules': () => { G.modal = { type: 'rules' }; render(); },
   'deck': () => { G.modal = { type: 'deck' }; render(); },
   'equip-toggle': el => { Sound.click(); toggleEquip(el.dataset.uid); },
@@ -18,6 +18,8 @@ const ACTIONS = {
   'toggle-sound': () => { Sound.toggle(); if (G) render(); },
 
   // 事件 / 商店 / 营地 / 奖励
+  'event-opt': el => eventChoose(el.dataset.opt),
+  'event-back': () => eventBack(),
   'event-card': el => { toggleSelect(el.dataset.uid, eventCtx()); render(); },
   'event-roll': () => eventRoll(),
   'event-continue': () => leaveNode(),
@@ -28,6 +30,13 @@ const ACTIONS = {
   'reward-toggle': el => { Sound.click(); rewardToggle(+el.dataset.idx); },
   'reward-confirm': () => rewardConfirm(),
   'leave': () => leaveNode(),
+
+  // 特殊任务
+  'mission-card': el => { Sound.click(); toggleSelect(el.dataset.uid, missionCtx()); render(); },
+  'mission-roll': () => missionPrepRoll(),
+  'mission-start': () => startMissionGame(),
+  'mission-abort': () => abortMission(),
+  'mission-extract': () => finishMission(true),
 
   // 防御检定弹窗
   'modal-card': el => { toggleSelect(el.dataset.uid, modalCtx()); render(); },

@@ -7,19 +7,6 @@
 .portrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 .portrait-fallback{display:grid;place-items:center;width:100%;height:100%}
 
-/* 标题页：主角立绘 */
-.title-portrait{position:relative;display:inline-block;margin-bottom:4px}
-.portrait-hero{
-  width:150px;height:150px;border-radius:42px;border:5px solid #fff;font-size:64px;
-  box-shadow:0 14px 34px rgba(255,126,182,.35),0 0 0 3px #ffe3f1;
-  animation:float 3s ease-in-out infinite;
-}
-.title-dice{
-  position:absolute;right:-8px;bottom:-6px;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
-  background:#fff;border:2px solid #ffe3f1;font-size:26px;box-shadow:0 6px 14px rgba(110,80,160,.25);
-  animation:float 3s ease-in-out infinite reverse;
-}
-
 /* 顶栏：小头像 */
 .portrait-avatar{
   width:46px;height:46px;border-radius:50%;border:2px solid #fff;font-size:24px;
@@ -51,7 +38,3 @@
 }
 .ending.win .portrait-ending{box-shadow:0 0 0 5px #ffd24d,0 14px 30px rgba(255,126,182,.35)}
 .ending.lose .portrait-ending{filter:grayscale(.85) brightness(.95)}
-
-/* 标题页：种族选择缩略立绘 */
-.portrait-race{width:52px;height:52px;border-radius:14px;border:3px solid #fff;font-size:24px;
-  box-shadow:0 3px 8px rgba(110,80,160,.18)}
