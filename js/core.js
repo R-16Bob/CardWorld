@@ -114,6 +114,11 @@ const CARD_DB = {
   gale_flurry:  { name: '疾风连刺', type: 'skill', kind: 'attack', attr: 'dex', dice: '3d2', cd: 3, icon: '🌪️', price: 68, desc: '敏捷检定 3d2。通用技能：三颗低面骰、满点率高，是最容易打出暴击的敏捷输出手段。冷却 3 回合。' },
   lullaby:      { name: '安眠曲',   type: 'skill', kind: 'attack', attr: 'cha', dice: '2d3', cd: 5, icon: '🎵', price: 78, special: 'charm', desc: '魅力检定 2d3。通用技能：命中则敌人下回合无法行动。冷却 5 回合。' },
   dragon_ward:  { name: '龙鳞护石', type: 'consumable', kind: 'heal', attr: 'con', dice: '1d6', bonus: 2, uses: 2, icon: '🛡️', price: 48, desc: '龙娘褪下的鳞片磨成护石，握紧时暖流涌遍全身。回复 2+1d6 生命，可用 2 次。' },
+
+  /* —— 特殊事件专属卡（只由对应事件的检定分支获得，不进商店 / 常规掉落池） —— */
+  caravan_ledger: { name: '商队账本', type: 'consumable', kind: 'mod', attr: 'all', bonus: 2, uses: 3, icon: '📒', price: 28, desc: '裂隙商队记满暗号的账本。检定 +2（只加检定，不加伤害），可用 3 次。事件「裂隙商队」专属。' },
+  rune_lockblade: { name: '符文锁刃', type: 'equip', kind: 'attack', attr: 'wis', dice: '1d8', icon: '🗝️', price: 68, desc: '从封印兵器库解下的符纹短刃，刃脊刻着旧时代的锁印。感知检定 1d8。永久装备，事件「封印兵器库」专属。' },
+  ash_elixir:     { name: '灰烬秘药', type: 'consumable', kind: 'attack', attr: 'str', dice: '1d8', bonus: 1, uses: 2, icon: '⚗️', price: 48, desc: '以鲜血催化的炼金秘药，掷出时炸开灰烬热浪。力量检定 1d8+1，可用 2 次。事件「灰烬炼金锅」专属。' },
 };
 
 /* 种族被动（不占牌组，带冷却） */
@@ -233,17 +238,86 @@ const EVENTS = {
     fail:    { text: '你指错了方向，行商骂骂咧咧地走了，还顺走了你几枚金币。', gold: -10 },
     crit:    { text: '大成功！行商把你当成知己，硬塞给你一件装备。', card: 'iron_claw', gold: 30 },
   },
+
+  /* —— 3 个双选项特殊事件 ——
+   * 设计原则（第一性原理）：不设置「全状态严格占优」的选项。确定性选项以金币/生命换稳定收益，
+   * 检定选项以方差搏上限；两者的相对价值随当前 HP、金币、装备槽、牌组强度和属性而交叉。
+   * options[] : { id, label, tag, desc, cost:{gold}, check?, immediate?, success?, fail?, crit? }
+   */
+  caravan: {
+    name: '裂隙商队', icon: '🛒', special: true,
+    text: '一支穿行于裂隙的商队停在路边。队长一手掂着沉甸甸的钱袋，一手拍了拍车厢里刻满护符的木箱：「要么按价买，要么替我们走一趟，自己掂量。」',
+    decision: '残血且金币充裕时，确定性的 14 点回血与上限 +4 更值；满血时治疗被浪费，或缺钱买不起，护送委托的正期望金币更划算。',
+    options: [
+      {
+        id: 'buy', label: '买下「商队护符」', tag: '无需检定 · 花 30 金币',
+        desc: '确定收益：立即回复 14 点生命（不超上限），并永久提升生命上限 +4。满血时治疗会浪费，残血时则能救命。金币不足时不可选择。',
+        cost: { gold: 30 },
+        immediate: { text: '你付了 30 金币，把护符系在腕上。温厚的力气沉进四肢，伤处的灼痛迅速平复。', maxHp: 4, hp: 14 },
+      },
+      {
+        id: 'escort', label: '接下护送委托', tag: '智力检定 DC 12',
+        desc: '成功 +40 金币；大成功额外获得事件专属「商队账本」；失败遭伏击 −12 金币。',
+        check: { attr: 'int', dc: 12, label: '智力检定 DC 12' },
+        success: { text: '你识破了沿途两处塌方与暗号，商队平安抵达，队长如约付了酬金。', gold: 40 },
+        fail:    { text: '你判错了岔路，商队撞上劫匪。混乱中你赔了钱袋里的一小笔钱。', gold: -12 },
+        crit:    { text: '大成功！你不仅避开伏击，还帮队长找回失窃的暗号账本，他顺便把它送给了你。', card: 'caravan_ledger' },
+      },
+    ],
+  },
+  armory: {
+    name: '封印兵器库', icon: '🗝️', special: true,
+    text: '走廊尽头是一间被符纹锁封死的兵器库。锁孔旁搁着一只无人认领的旧钱箱，箱盖半开，金币在暗处泛着光。',
+    decision: '装备槽有空、感知骰充足且血量安全时值得赌锁刃；装备已满或残血时，落袋 20 金币才是理性解。',
+    options: [
+      {
+        id: 'box', label: '搬走门口的钱箱', tag: '无需检定 · 零风险',
+        desc: '确定收益：+20 金币。不触发符纹，也不消耗任何资源。',
+        immediate: { text: '你没碰那道锁，拎起钱箱便走。20 枚金币叮当作响，稳妥落袋。', gold: 20 },
+      },
+      {
+        id: 'unlock', label: '解开符纹锁', tag: '感知检定 DC 13',
+        desc: '成功获得事件专属装备「符文锁刃」；大成功再 +18 金币；失败遭符纹反噬 −4 生命，且钱箱被震飞（无法再拿）。',
+        check: { attr: 'wis', dc: 13, label: '感知检定 DC 13' },
+        success: { text: '你顺着符纹的走向拨动三枚铜榫，锁芯「咔」地弹开。架上只剩一柄仍带余温的锁刃。', card: 'rune_lockblade' },
+        fail:    { text: '符纹骤然反噬，电弧顺着指尖炸开。冲击波把门口的钱箱掀进裂隙，你只来得及捂住发麻的手。', hp: -4 },
+        crit:    { text: '大成功！你一次读懂整组符纹，不仅取走锁刃，还从暗格里扫出一小袋金币。', card: 'rune_lockblade', gold: 18 },
+      },
+    ],
+  },
+  cauldron: {
+    name: '灰烬炼金锅', icon: '⚗️', special: true,
+    text: '废墟深处一口炼金锅仍在咕嘟作响，锅底沉着暗红的余烬。两张配方摊在石台上：一张以血为引，一张以金催化。',
+    decision: '血量健康或体质牌组强时可免费搏秘药；即将迎战强敌、血量偏低且金币有余，用 25 金币换 10 点回血与 −4 护盾更稳。',
+    options: [
+      {
+        id: 'brew', label: '以血催化，徒手配制', tag: '体质检定 DC 13 · 免费',
+        desc: '成功获得事件专属「灰烬秘药」；大成功再 +15 金币；失败炸锅 −3 生命。',
+        check: { attr: 'con', dc: 13, label: '体质检定 DC 13' },
+        success: { text: '你划开掌心滴入两滴血，锅里的灰烬凝成两枚温热的秘药瓶。', card: 'ash_elixir' },
+        fail:    { text: '火候差了一线，蒸汽猛地炸开，滚烫的灰烬烫了你一手。', hp: -3 },
+        crit:    { text: '大成功！药液完美结晶，锅底还浮出炼金师遗留的一小袋金币。', card: 'ash_elixir', gold: 15 },
+      },
+      {
+        id: 'pay', label: '投金稳炼「护身药剂」', tag: '无需检定 · 花 25 金币',
+        desc: '确定收益：获得护盾「下次受到的伤害 −4」，并立即回复 10 点生命（不超上限）。残血临战时价值最高，满血时治疗会浪费。金币不足时不可选择。',
+        cost: { gold: 25 },
+        immediate: { text: '你投进 25 金币作催化，药汤缓缓裹上一层金膜。饮下后周身结起护盾，伤口也迅速愈合。', ward: 4, hp: 10 },
+      },
+    ],
+  },
 };
 
 /* 地图节点类型 */
 const NODE_TYPES = {
-  start:  { name: '起点', icon: '🏠' },
-  battle: { name: '战斗', icon: '⚔️' },
-  elite:  { name: '精英', icon: '💀' },
-  shop:   { name: '商店', icon: '🪙' },
-  event:  { name: '事件', icon: '❓' },
-  camp:   { name: '营地', icon: '⛺' },
-  boss:   { name: '首领', icon: '🐉' },
+  start:   { name: '起点', icon: '🏠' },
+  battle:  { name: '战斗', icon: '⚔️' },
+  elite:   { name: '精英', icon: '💀' },
+  mission: { name: '特殊任务', icon: '🎯' },
+  shop:    { name: '商店', icon: '🪙' },
+  event:   { name: '事件', icon: '❓' },
+  camp:    { name: '营地', icon: '⛺' },
+  boss:    { name: '首领', icon: '🐉' },
 };
 
 const GENERIC_LOOT = ['whetstone', 'bandage', 'catnip_tea', 'iron_claw', 'lucky_coin', 'long_sword',

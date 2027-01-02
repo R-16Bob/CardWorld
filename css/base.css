@@ -37,39 +37,7 @@ small{font-size:12px}
 .btn.tiny{padding:3px 9px;font-size:12px}
 .btn.ghost{background:rgba(255,255,255,.6)}
 
-/* ---------- 标题页 ---------- */
-.title-screen{min-height:100vh;display:grid;place-items:center;padding:24px}
-.title-card{
-  width:min(680px,100%);background:rgba(255,255,255,.82);backdrop-filter:blur(8px);
-  border:2px solid #fff;border-radius:28px;padding:40px 32px;text-align:center;box-shadow:var(--shadow);
-  position:relative;overflow:hidden;
-}
-.title-card::before{content:"";position:absolute;inset:-40% -10% auto -10%;height:220px;
-  background:radial-gradient(circle at 30% 40%,rgba(255,126,182,.25),transparent 60%),
-             radial-gradient(circle at 75% 30%,rgba(89,182,255,.25),transparent 60%);}
-.logo{font-size:64px;position:relative;animation:float 3s ease-in-out infinite}
-@keyframes float{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-8px) rotate(4deg)}}
-.title-card h1{font-size:52px;letter-spacing:6px;position:relative;
-  background:linear-gradient(135deg,var(--pink),var(--violet) 60%,var(--sky));
-  -webkit-background-clip:text;background-clip:text;color:transparent;}
-.title-card .sub{color:var(--ink-soft);font-weight:700;margin-top:4px;position:relative}
-.title-card .lore{margin:18px 0;color:var(--ink-soft);position:relative}
-.hero-preview{display:inline-block;padding:8px 18px;border-radius:999px;background:#fff;border:2px dashed var(--pink);
-  font-weight:700;position:relative;margin-bottom:22px}
-/* 标题页：种族选择 */
-.race-picker{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;position:relative;margin:4px 0 10px}
-.race-opt{
-  display:flex;align-items:center;gap:10px;padding:8px 14px 8px 8px;border-radius:18px;cursor:pointer;
-  background:#fff;border:2px solid var(--line);color:var(--ink);text-align:left;
-  box-shadow:0 3px 0 rgba(110,80,160,.10);transition:transform .12s, box-shadow .12s, border-color .12s;
-}
-.race-opt:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(110,80,160,.16)}
-.race-opt.active{border-color:var(--pink);box-shadow:0 0 0 3px #ffe3f1,0 6px 14px rgba(255,126,182,.22)}
-.race-opt-text{display:flex;flex-direction:column;line-height:1.3}
-.race-opt-text b{font-size:14px}
-.race-opt-text small{color:var(--ink-soft);font-size:11px}
-.race-desc{position:relative;max-width:520px;margin:0 auto 12px;padding:10px 14px;border-radius:14px;
-  background:rgba(255,255,255,.72);border:1.5px solid var(--line);font-size:13px;color:var(--ink-soft);line-height:1.7}
+/* ---------- 通用操作行（标题页样式见 title.css） ---------- */
 .actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;position:relative}
 
 /* ---------- 顶栏 ---------- */

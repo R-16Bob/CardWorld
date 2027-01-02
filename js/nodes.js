@@ -1,55 +1,133 @@
 /* ===== 8. 节点系统 ===== */
 /* ============ 8. 节点系统 ============ */
 
-/* —— 事件 —— */
+/* —— 事件 ——
+ * 旧事件为单检定结构，新特殊事件带 options[]（无检定 / 有检定混合）。
+ * 统一通过 eventOptions() 规范化，再由 eventChoose() 分流。
+ */
+function eventOptions(ev) {
+  if (ev && Array.isArray(ev.options)) return ev.options;
+  return [{ id: 'default', label: '进行检定', tag: ev.check.label, check: ev.check,
+            success: ev.success, fail: ev.fail, crit: ev.crit }];
+}
+function eventOption(ev, optId) {
+  return eventOptions(ev).find(o => o.id === optId) || null;
+}
+function eventCurrentOption() {
+  if (!G.event) return null;
+  const ev = EVENTS[G.event.id];
+  return eventOption(ev, G.event.opt) || eventOptions(ev)[0];
+}
+function eventCost(opt) { return (opt && opt.cost && opt.cost.gold) || 0; }
+
 function startEvent(id) {
-  G.event = { id, phase: 'choose', sel: [], roll: null, outcome: null, notes: [] };
+  G.event = { id, phase: 'choose', opt: null, sel: [], roll: null, outcome: null, notes: [] };
   G.screen = 'event';
   log(`❓ 事件：【${EVENTS[id].name}】`, 'sys');
   render();
 }
+
 function buildEventCheck(cards) {
-  const ev = EVENTS[G.event.id];
-  const roll = buildCheck({ cards, attrKey: ev.check.attr, attrBonus: G.player.attrs[ev.check.attr], dc: ev.check.dc });
+  const ev = EVENTS[G.event.id], opt = eventCurrentOption();
+  const check = (opt && opt.check) || ev.check;
+  const roll = buildCheck({ cards, attrKey: check.attr, attrBonus: G.player.attrs[check.attr], dc: check.dc });
   roll.kind = 'event';
-  roll.title = `🎲 ${ATTRS[ev.check.attr].name}检定 vs DC ${ev.check.dc}`;
+  roll.title = `🎲 ${ATTRS[check.attr].name}检定 vs DC ${check.dc}`;
   return roll;
 }
-async function eventRoll() {
-  const ge = G.event, ev = EVENTS[ge.id];
-  if (G.busy || ge.phase !== 'choose') return;
-  const cards = ge.sel.map(findCard).filter(Boolean);
-  const roll = buildEventCheck(cards);
-  G.busy = true; ge.roll = roll; roll.phase = 'rolling'; G.stats.checks++;
-  render();
-  const res = await showDice(roll, {
-    mode: 'check', critAny: true,
-    title: `🎲 ${ev.name} · ${ATTRS[ev.check.attr].name}检定`,
-    subtitle: `${ev.check.label} ｜ 合计 ≥ DC ${ev.check.dc} 即成功（满点骰每颗 +1，大成功追加奖励）`,
-    dcLabel: '目标 DC',
-    stamps: { success: '✅ 检定成功', crit: '✨ 大成功！', fail: '❌ 检定失败' },
-    detail: r => r.crit ? '满点大成功：触发追加奖励！' : r.success ? '检定通过，揭晓结果' : `合计 ${r.total}，未达到 DC ${ev.check.dc}`,
-    continueLabel: '揭晓事件结果',
-  });
-  const success = res.success;
-  const outcome = res.crit ? Object.assign({}, ev.success, ev.crit) : success ? ev.success : ev.fail;
-  roll.verdict = {
-    ok: success, crit: res.crit,
-    title: res.crit ? '大成功！' : success ? '检定成功' : '检定失败',
-    detail: `${res.total} vs DC ${ev.check.dc}`,
-  };
-  const notes = [];
+
+/** 统一结算一次事件结果（含选择代价、生命上限、护盾、治疗、金币与卡牌） */
+function applyEventOutcome(outcome, cost, notes) {
   const p = G.player;
-  if (outcome.hp) { p.hp = Math.max(1, p.hp + outcome.hp); notes.push(`生命 ${outcome.hp > 0 ? '+' : ''}${outcome.hp}`); }
+  if (cost > 0) { p.gold -= cost; notes.push(`花费 🪙${cost}`); }
+  if (outcome.maxHp) {
+    p.maxHp += outcome.maxHp; p.hp += outcome.maxHp;
+    notes.push(`生命上限 +${outcome.maxHp}（当前生命同步 +${outcome.maxHp}）`);
+  }
+  if (outcome.hp) {
+    if (outcome.hp > 0) { healPlayer(outcome.hp); notes.push(`生命 +${outcome.hp}`); }
+    else {
+      let dmg = -outcome.hp;
+      if (p.ward > 0) {
+        const abs = Math.min(dmg, p.ward); dmg -= abs; p.ward -= abs;
+        notes.push(`护身结界吸收 ${abs} 点伤害（剩余 ${p.ward}）`);
+        log(`🛡️ 护身结界吸收了 ${abs} 点伤害（剩余 ${p.ward}）。`, 'good');
+      }
+      if (dmg > 0) {
+        const before = p.hp;
+        p.hp = Math.max(1, before - dmg);
+        notes.push(`生命 -${before - p.hp}`);
+      }
+    }
+  }
+  if (outcome.ward) {
+    p.ward += outcome.ward;
+    notes.push(`🛡️ 护身结界 +${outcome.ward}（下次受到的伤害减少 ${outcome.ward}）`);
+  }
   if (outcome.gold) { p.gold = Math.max(0, p.gold + outcome.gold); notes.push(`金币 ${outcome.gold > 0 ? '+' : ''}${outcome.gold}`); }
   if (outcome.heal) { const n = rollFormulaAmount(outcome.heal); p.hp = Math.min(p.maxHp, p.hp + n); notes.push(`治疗 +${n}（${outcome.heal}）`); }
   if (outcome.card) {
     gainCard(outcome.card);
     notes.push(`获得卡牌【${CARD_DB[outcome.card].name}】`);
   }
+}
+
+/** 选定一个事件选项：有检定则进入选牌，无检定立即结算 */
+function eventChoose(optId) {
+  const ge = G.event;
+  if (!ge || ge.phase !== 'choose' || G.busy) return;
+  const ev = EVENTS[ge.id], opt = eventOption(ev, optId);
+  if (!opt) return;
+  Sound.click();
+  const cost = eventCost(opt);
+  if (cost > G.player.gold) { toast(`金币不足（需要 ${cost} 金币）`); return; }
+  ge.opt = optId; ge.sel = []; ge.roll = null; ge.outcome = null; ge.notes = [];
+  if (opt.check) { ge.phase = 'check'; render(); return; }
+  const outcome = opt.immediate || { text: opt.desc };
+  const notes = [];
+  applyEventOutcome(outcome, cost, notes);
+  ge.outcome = outcome; ge.notes = notes; ge.phase = 'done';
+  log(`【${ev.name}】${opt.label}：${outcome.text}`, 'good');
+  render();
+}
+
+/** 掷骰前允许反悔、重选另一个选项 */
+function eventBack() {
+  const ge = G.event;
+  if (!ge || ge.phase !== 'check' || G.busy) return;
+  ge.phase = 'choose'; ge.opt = null; ge.sel = []; ge.roll = null;
+  render();
+}
+
+async function eventRoll() {
+  const ge = G.event, ev = EVENTS[ge.id], opt = eventCurrentOption();
+  if (G.busy || ge.phase !== 'check' || !opt || !opt.check) return;
+  const check = opt.check;
+  const cards = ge.sel.map(findCard).filter(Boolean);
+  const roll = buildEventCheck(cards);
+  G.busy = true; ge.roll = roll; roll.phase = 'rolling'; G.stats.checks++;
+  render();
+  const res = await showDice(roll, {
+    mode: 'check', critAny: true,
+    title: `🎲 ${ev.name} · ${ATTRS[check.attr].name}检定`,
+    subtitle: `${check.label} ｜ 合计 ≥ DC ${check.dc} 即成功（满点骰每颗 +1，大成功追加奖励）`,
+    dcLabel: '目标 DC',
+    stamps: { success: '✅ 检定成功', crit: '✨ 大成功！', fail: '❌ 检定失败' },
+    detail: r => r.crit ? '满点大成功：触发追加奖励！' : r.success ? '检定通过，揭晓结果' : `合计 ${r.total}，未达到 DC ${check.dc}`,
+    continueLabel: '揭晓事件结果',
+  });
+  const success = res.success;
+  const outcome = res.crit ? Object.assign({}, opt.success, opt.crit) : success ? opt.success : opt.fail;
+  roll.verdict = {
+    ok: success, crit: res.crit,
+    title: res.crit ? '大成功！' : success ? '检定成功' : '检定失败',
+    detail: `${res.total} vs DC ${check.dc}`,
+  };
+  const notes = [];
+  applyEventOutcome(outcome, eventCost(opt), notes);
   consumeCards(cards, { applyCd: false });
   ge.outcome = outcome; ge.notes = notes; ge.phase = 'done';
-  log(`【${ev.name}】${roll.verdict.title}：${outcome.text}`, success ? 'good' : 'bad');
+  log(`【${ev.name}】${opt.label} · ${roll.verdict.title}：${outcome.text}`, success ? 'good' : 'bad');
   G.busy = false;
   render();
 }
@@ -163,7 +241,8 @@ function rewardConfirm() {
   render();
 }
 function leaveNode() {
-  G.battle = null; G.event = null; G.shop = null; G.camp = null; G.reward = null;
+  if (G.screen === 'mission' && typeof stopMissionGame === 'function') stopMissionGame();
+  G.battle = null; G.event = null; G.shop = null; G.camp = null; G.reward = null; G.mission = null;
   G.screen = 'map';
   render();
 }
